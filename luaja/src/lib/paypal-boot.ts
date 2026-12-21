@@ -3,15 +3,22 @@
  * live and sandbox Client ID + Secret here over HTTPS, proved by a GitHub Actions OIDC token — no shared secret. They are
  * sealed with MASTER_KEY and stored exactly as the admin form stores them, then checked with PayPal; for every mode
  * PayPal accepts and that has no webhook yet, the webhook is registered. A mode the owner already filled in the admin
- * is never overwritten. The answer holds only yes/no facts and webhook ids, never a secret.
+ * is never overwritten — unless its secret can no longer be opened with this server's MASTER_KEY (data copied from the
+ * old Cloudflare account was sealed with the old key), in which case it is replaced like an empty one.
+ * The answer holds only yes/no facts, never a secret.
  */
 import type { Store } from './store.ts';
 import { verifyOidc } from './impor.ts';
+import { unseal } from './crypto.ts';
 import { diagnosa, getPaypalConfig, periksaBentuk, registerWebhook, savePaypalConfig, PaypalError, type PaypalMode } from '../data/paypal.ts';
 
 export const BOOT_AUDIENCE = 'https://luaja.com/api/paypal/bootstrap';
 const MODES = ['live', 'sandbox'] as const;
 type Creds = { clientId?: string; secret?: string };
+
+const opens = async (master: string, sealed: unknown, m: PaypalMode) => {
+  try { await unseal<string>(master, sealed as never, `paypal-${m}`); return true; } catch { return false; }
+};
 
 export async function paypalBootstrap(request: Request, store: Store, master: string | undefined, origin: string, fetchImpl: typeof fetch = fetch): Promise<{ status: number; body: Record<string, unknown> }> {
   if (!master) return { status: 503, body: { ok: false, error: 'MASTER_KEY missing' } };
@@ -29,7 +36,7 @@ export async function paypalBootstrap(request: Request, store: Store, master: st
   for (const m of MODES) {
     const v = { clientId: String(body[m]?.clientId ?? '').replace(/\s+/g, ''), secret: String(body[m]?.secret ?? '').replace(/\s+/g, '') };
     if (!v.clientId || !v.secret) continue;
-    if (cfg[m].clientId && cfg[m].secret) { kept.push(m); continue; } // the owner's own entry wins
+    if (cfg[m].clientId && cfg[m].secret && (await opens(master, cfg[m].secret, m))) { kept.push(m); continue; } // the owner's own entry wins
     const bad = periksaBentuk(m, v.clientId, v.secret);
     if (bad) return { status: 422, body: { ok: false, error: `${m}: ${bad}` } };
     plan[m] = { clientId: v.clientId, secret: v.secret, webhookId: '' };
