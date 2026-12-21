@@ -25,15 +25,16 @@ const b64Bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
 export const allowedKey = (k: unknown): k is string => typeof k === 'string' && k.length > 0 && k.length < 512 && !k.includes('..') && !k.startsWith('/');
 
-export async function verifyOidc(token: string, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<Claims> {
+export async function verifyOidc(token: string, fetchImpl: typeof fetch = fetch, now = Date.now(), want: { aud: string; repo: string; ref?: string } = { aud: AUDIENCE, repo: SENDER_REPO }): Promise<Claims> {
   const [h, p, sig] = String(token ?? '').split('.');
   if (!h || !p || !sig) throw new Error('token');
   const head = b64uJson<{ alg: string; kid: string }>(h);
   const claims = b64uJson<Claims>(p);
   if (head.alg !== 'RS256' || !head.kid) throw new Error('alg');
   if (claims.iss !== ISSUER) throw new Error('iss');
-  if (!(Array.isArray(claims.aud) ? claims.aud : [claims.aud]).includes(AUDIENCE)) throw new Error('aud');
-  if (claims.repository !== SENDER_REPO) throw new Error('repository');
+  if (!(Array.isArray(claims.aud) ? claims.aud : [claims.aud]).includes(want.aud)) throw new Error('aud');
+  if (claims.repository !== want.repo) throw new Error('repository');
+  if (want.ref && claims.ref !== want.ref) throw new Error('ref');
   if (!['push', 'workflow_dispatch'].includes(claims.event_name) || !String(claims.ref).startsWith('refs/heads/')) throw new Error('event');
   if (!(claims.exp * 1000 > now) || !(claims.iat * 1000 <= now + 60_000)) throw new Error('exp');
   const conf = (await (await fetchImpl(`${ISSUER}/.well-known/jwks`)).json()) as { keys?: Jwk[] };
