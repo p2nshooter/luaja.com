@@ -32,7 +32,7 @@ import { grade, shownAnswer } from './course/schema.ts';
 import { getSet, nextSet, SETS } from './practice/index.ts';
 import { gradeSet, IncompleteError } from './practice/types.ts';
 import { account } from './routes/account.ts';
-import { impor } from './lib/impor.ts';
+import { impor, imporRaw } from './lib/impor.ts';
 import { admin } from './routes/admin.ts';
 import { pay } from './routes/pay.ts';
 import { library } from './routes/library.ts';
@@ -127,6 +127,10 @@ function lessonState(c: Ctx, l: Lesson, prog: Progress | undefined): LessonState
 /* ── berkas teknis ──────────────────────────────────────────────────────── */
 app.post('/api/impor', async (c) => {
   const r = await impor(c.req.raw, { DATA: c.env.DATA, MEDIA: c.env.MEDIA, BACKUPS: c.env.BACKUPS });
+  return c.json(r.body, r.status as 200);
+});
+app.put('/api/impor/raw', async (c) => {
+  const r = await imporRaw(c.req.raw, { DATA: c.env.DATA, MEDIA: c.env.MEDIA, BACKUPS: c.env.BACKUPS } as never);
   return c.json(r.body, r.status as 200);
 });
 app.get('/api/health', (c) => c.json({ ok: true, service: 'luaja.com', v: ASSET_V, lessons: LESSONS.length, sets: SETS.length, mocks: readyExams().reduce((n, e) => n + mocksOf(e.id).length, 0) }));

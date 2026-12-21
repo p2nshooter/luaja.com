@@ -61,3 +61,16 @@ export async function impor(request: Request, stores: Partial<Record<Bucket, Sto
   console.log(`impor from ${claims.repository}@${claims.ref}: written ${written}, kept ${kept}, refused ${refused}`);
   return { status: 200, body: { ok: true, written, kept, refused } };
 }
+
+/** PUT /api/impor/raw?bucket=MEDIA&key=… — one object as the raw request body (large media files, up to the request limit). */
+export async function imporRaw(request: Request, stores: Partial<Record<Bucket, Store & { put(k: string, v: ReadableStream | null, o?: unknown): Promise<unknown> }>>, fetchImpl: typeof fetch = fetch): Promise<{ status: number; body: Record<string, unknown> }> {
+  try { await verifyOidc((request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, ''), fetchImpl); } catch (e) { return { status: 401, body: { error: 'auth', reason: (e as Error).message } }; }
+  const url = new URL(request.url);
+  const bucket = url.searchParams.get('bucket') as Bucket;
+  const key = url.searchParams.get('key');
+  const store = BUCKETS.includes(bucket) ? stores[bucket] : undefined;
+  if (!store || !allowedKey(key)) return { status: 400, body: { error: 'key' } };
+  if (await store.head(key)) return { status: 200, body: { ok: true, written: 0, kept: 1 } };
+  await store.put(key, request.body, { httpMetadata: { contentType: request.headers.get('content-type') || 'application/octet-stream' } });
+  return { status: 200, body: { ok: true, written: 1, kept: 0 } };
+}
