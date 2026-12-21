@@ -1,7 +1,7 @@
 name: Audit (read only)
 
 # Master AXTO Final Gabungan v2, Phase 0: read-only audit of THIS repository's own Cloudflare account
-# (this repository's CLOUDFLARE_* secrets only). Prints names, counts and statuses; never a key, e-mail, account name or id.
+# (this repository's CF_LUAJA_* secrets only). Prints names, counts and statuses; never a key, e-mail, account name or id.
 on:
   push:
     branches: [main]
@@ -16,15 +16,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
-      CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_API_KEY: ${{ secrets.CF_LUAJA_API_KEY_GLOBAL }}
+      CLOUDFLARE_EMAIL: ${{ secrets.CF_LUAJA_EMAIL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_LUAJA_ACCOUNT_ID }}
       AUDIT_DOMAINS: luaja.com
     steps:
       - name: Secret names present (never the values)
         run: |
-          for n in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL CLOUDFLARE_API_TOKEN; do
+          for n in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL; do
             if [ -n "${!n}" ]; then echo "ada: $n"; else echo "belum ada: $n"; fi
           done
       - uses: actions/checkout@v4
