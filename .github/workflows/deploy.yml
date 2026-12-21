@@ -28,6 +28,10 @@ on:
     - cron: '23 3 * * *'
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+  id-token: write   # OIDC proof for the one-off data import and the PayPal bootstrap
+
 concurrency:
   group: deploy-luaja
   cancel-in-progress: false
@@ -120,6 +124,28 @@ jobs:
             openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put "$name" >/dev/null
             echo "$name: dibuat"
           done
+
+      # PayPal live + sandbox from this repository's secrets: sent once per deploy to the Worker, which seals them with
+      # MASTER_KEY, checks them with PayPal and registers the webhooks. A mode already filled in /admin is never touched.
+      # Proof of origin is the run's OIDC token (main branch only); nothing secret is printed.
+      - name: PayPal credentials and webhooks (from repository secrets)
+        if: github.ref == 'refs/heads/main'
+        env:
+          PP_LIVE_ID: ${{ secrets.PAYPAL_LIVE_CLIENT_ID }}
+          PP_LIVE_SECRET: ${{ secrets.PAYPAL_LIVE_CLIENT_SECRET }}
+          PP_SBX_ID: ${{ secrets.PAYPAL_SANDBOX_CLIENT_ID }}
+          PP_SBX_SECRET: ${{ secrets.PAYPAL_SANDBOX_CLIENT_SECRET }}
+        run: |
+          set -eu
+          if [ -z "${PP_LIVE_ID}${PP_SBX_ID}" ]; then echo "no PayPal secrets in this repository – skipped"; exit 0; fi
+          URL="${PUBLIC_URL:-https://luaja.com}"
+          for i in $(seq 1 30); do curl -sf --max-time 10 "$URL/api/health" >/dev/null && break; sleep 6; done
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://luaja.com/api/paypal/bootstrap" | jq -r .value)
+          echo "::add-mask::$TOKEN"
+          BODY=$(jq -n --arg li "$PP_LIVE_ID" --arg ls "$PP_LIVE_SECRET" --arg si "$PP_SBX_ID" --arg ss "$PP_SBX_SECRET" '{live:{clientId:$li,secret:$ls},sandbox:{clientId:$si,secret:$ss}}')
+          R=$(printf '%s' "$BODY" | curl -sS --max-time 60 -X POST "$URL/api/paypal/bootstrap" -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' --data-binary @-)
+          echo "$R" | jq -c '{ok, error, filled, kept, mode, enabled, result}'
+          echo "$R" | jq -e '.ok == true' >/dev/null || { echo "::warning::PayPal bootstrap did not finish"; }
 
       - name: Smoke test
         run: |
