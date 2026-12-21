@@ -47,3 +47,15 @@ test('impor: writes new objects, never overwrites, refuses unknown buckets and b
   const bad = new Request('https://luaja.com/api/impor', { method: 'POST', headers: { authorization: 'Bearer a.b.c' }, body: '{}' });
   assert.equal((await impor(bad, { DATA }, fetchImpl)).status, 401);
 });
+
+test('impor raw: one object as the request body, never overwrites', async () => {
+  const { imporRaw } = await import('../src/lib/impor.ts');
+  const { fetchImpl, token } = await signer();
+  const m = new Map<string, string>();
+  const MEDIA = { head: async (k: string) => (m.has(k) ? {} : null), put: async (k: string, v: ReadableStream | null) => { m.set(k, await new Response(v).text()); } };
+  const mk = async (key: string) => new Request(`https://luaja.com/api/impor/raw?bucket=MEDIA&key=${encodeURIComponent(key)}`, { method: 'PUT', headers: { authorization: `Bearer ${await token(good)}`, 'content-type': 'audio/mpeg' }, body: 'bytes' });
+  assert.deepEqual((await imporRaw(await mk('audio/a.mp3'), { MEDIA } as never, fetchImpl)).body, { ok: true, written: 1, kept: 0 });
+  assert.equal(m.get('audio/a.mp3'), 'bytes');
+  assert.deepEqual((await imporRaw(await mk('audio/a.mp3'), { MEDIA } as never, fetchImpl)).body, { ok: true, written: 0, kept: 1 });
+  assert.equal((await imporRaw(await mk('../x'), { MEDIA } as never, fetchImpl)).status, 400);
+});
