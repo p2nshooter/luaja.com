@@ -764,3 +764,30 @@ textarea{min-height:120px;resize:vertical;line-height:1.5}
 .section-tight .tabs a{border:0;border-radius:var(--r-pill);padding:.5em 1em;margin:0}
 .section-tight .tabs a[aria-current="page"]{background:var(--brand);color:#fff}
 .rahasia{-webkit-text-security:disc;font-family:var(--f-mono,ui-monospace,monospace);letter-spacing:.06em}
+
+/* ---- rapikan tampilan (24 Des 2026) --------------------------------------
+   1. Hero desktop: lapisan peneduh di sisi teks agar paragraf tidak bertumpuk dengan gambar kota.
+   2. Logo: slogan tetap satu baris; disembunyikan pada lebar tanggung agar menu tidak berdesakan.
+   3. Tabel harga di ponsel: tiap kategori jadi kartu bertumpuk, tanpa gulir ke samping. */
+@media (min-width:861px){
+  .hero .scene::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(6,15,42,.62) 0%,rgba(6,15,42,.42) 38%,rgba(6,15,42,.08) 60%,transparent 72%)}
+  .hero.light .scene::after{background:linear-gradient(90deg,rgba(251,248,241,.9) 0%,rgba(251,248,241,.78) 38%,rgba(251,248,241,.18) 60%,transparent 72%)}
+  .hero-copy .lead{max-width:54ch}
+}
+.logo{flex:none}
+.logo .word small{white-space:nowrap;letter-spacing:.16em}
+@media (min-width:901px) and (max-width:1180px){.site-head .logo .word small{display:none}}
+@media (max-width:640px){
+  .compare-wrap{border:0;background:transparent;overflow:visible}
+  .compare-wrap .compare{min-width:0;display:block}
+  .compare-wrap .compare tbody,.compare-wrap .compare tr,.compare-wrap .compare td{display:block}
+  .compare-wrap .compare tr:first-child{display:none}
+  .compare-wrap .compare tr{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:6px 16px;margin-bottom:12px;box-shadow:var(--sh-1)}
+  .compare-wrap .compare tr:hover td{background:transparent}
+  .compare-wrap .compare td{display:grid;grid-template-columns:minmax(0,9.5rem) minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .compare-wrap .compare td:last-child{border-bottom:0}
+  .compare-wrap .compare td::before{content:attr(data-label);font-family:var(--f-text);font-size:var(--fs-0);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+  .compare-wrap .compare td:first-child{display:block;padding-top:12px}
+  .compare-wrap .compare td:first-child::before{display:none}
+  .compare-wrap .compare td.num{white-space:normal}
+}
