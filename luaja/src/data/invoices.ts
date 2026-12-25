@@ -3,8 +3,8 @@ import type { Store } from '../lib/store.ts';
 import { invTs } from '../lib/store.ts';
 import { newId } from '../lib/crypto.ts';
 import { wibDate } from '../lib/i18n.ts';
-import type { Course, Currency, Invoice, InvoiceStatus, Pricing, ProofFile, Tier } from './model.ts';
-import { priceFor } from './model.ts';
+import type { Course, Currency, Invoice, InvoiceStatus, Period, Plan, Pricing, ProofFile, Tier } from './model.ts';
+import { planAmount, planCourses, priceFor } from './model.ts';
 
 export const invKey = (id: string) => `c/invoices/${id}.json`;
 const openIdx = (createdAt: number, id: string) => `i/inv-open/${invTs(createdAt)}~${id}`;
@@ -26,16 +26,22 @@ async function nextNumber(store: Store): Promise<string> {
   return `LJ-${year}-${String(doc?.n ?? 1).padStart(6, '0')}`;
 }
 
-export async function createInvoice(store: Store, userId: string, courses: Course[], tier: Tier, pricing: Pricing, currency: Currency = 'IDR'): Promise<Invoice> {
-  const uniq = [...new Set(courses)];
+/**
+ * Tagihan baru. Dengan `sel` (level layanan): bahasa ditentukan level (Lengkap = ketiganya, Standar/Pro = satu bahasa),
+ * harga dari planAmount, masa aktif disimpan di tagihan. Tanpa `sel` = paket tahunan lama (dipakai uji & data lama).
+ */
+export async function createInvoice(store: Store, userId: string, courses: Course[], tier: Tier, pricing: Pricing, currency: Currency = 'IDR', sel?: { plan: Plan; period: Period }): Promise<Invoice> {
+  const uniq = sel ? planCourses(sel.plan, courses[0] ?? null) : [...new Set(courses)];
   if (!uniq.length) throw new Error('Pilih minimal satu bahasa.');
+  const eff: Tier = sel && sel.period === 'bulan' ? 'umum' : tier;
   const inv: Invoice = {
     id: newId('inv'),
     number: await nextNumber(store),
     userId,
     courses: uniq,
-    tier,
-    amount: priceFor(pricing, tier, uniq, currency),
+    tier: eff,
+    ...(sel ? { plan: sel.plan, period: sel.period, days: sel.period === 'bulan' ? pricing.monthDays : pricing.days } : {}),
+    amount: sel ? planAmount(pricing, sel.plan, sel.period, eff, currency) : priceFor(pricing, tier, uniq, currency),
     currency,
     status: 'unpaid',
     createdAt: Date.now(),
@@ -77,7 +83,7 @@ export async function decideInvoice(store: Store, id: string, status: Extract<In
   const next = await store.cas<Invoice>(invKey(id), (cur) => {
     if (!cur || cur.status !== 'review') return null;
     const now = Date.now();
-    return { ...cur, status, decidedAt: now, decidedBy: by, reason: reason.slice(0, 500) || undefined, ...(status === 'approved' ? { activeFrom: now, activeUntil: now + days * 86_400_000 } : {}) };
+    return { ...cur, status, decidedAt: now, decidedBy: by, reason: reason.slice(0, 500) || undefined, ...(status === 'approved' ? { activeFrom: now, activeUntil: now + (cur.days ?? days) * 86_400_000 } : {}) };
   }, 'Tagihan');
   if (next && next.status !== 'review') {
     // keluarkan dari antrean admin
@@ -110,7 +116,7 @@ export async function markPaid(store: Store, id: string, days: number, info: Pai
   const next = await store.cas<Invoice>(invKey(id), (cur) => {
     if (!cur || cur.status === 'approved' || cur.status === 'cancelled') return null;
     const detail = info.method === 'paypal' ? { paypal: info.paypal } : { gateway: info.gateway };
-    return { ...cur, ...detail, currency: cur.currency ?? 'IDR', status: 'approved', method: info.method, paidAt: now, decidedAt: now, decidedBy: info.method, activeFrom: now, activeUntil: now + days * 86_400_000, reason: undefined };
+    return { ...cur, ...detail, currency: cur.currency ?? 'IDR', status: 'approved', method: info.method, paidAt: now, decidedAt: now, decidedBy: info.method, activeFrom: now, activeUntil: now + (cur.days ?? days) * 86_400_000, reason: undefined };
   }, 'Tagihan');
   if (!next || next.status !== 'approved') return next ?? null;
   const { items } = await store.list('i/inv-open/', { limit: 1000 });

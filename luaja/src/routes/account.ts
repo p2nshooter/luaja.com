@@ -10,10 +10,11 @@ import { limit } from '../lib/ratelimit.ts';
 import { timingSafeEqual, verifyPassword, hashPassword } from '../lib/crypto.ts';
 import { fmtDate, isLang, LANG_NAME, LANGS, t, type Key, type Lang } from '../lib/i18n.ts';
 import { createUser, EmailTakenError, findByEmail, getSubs, isAdmin, updateUser, hasAccess } from '../data/users.ts';
+import { planName } from '../pages/public.ts';
 import { audit, event } from '../data/audit.ts';
 import { getPayment, getPricing, getSite } from '../data/settings.ts';
 import { cancelInvoice, createInvoice, getInvoice, listUserInvoices, proofKey, submitProof } from '../data/invoices.ts';
-import { COURSE_META, COURSES, CURRENCIES, METHOD_KINDS, money, unitPrices, type Course, type Currency, type Invoice, type PayMethod, type ProofFile, type Tier, type User } from '../data/model.ts';
+import { COURSE_META, COURSES, CURRENCIES, METHOD_KINDS, PERIODS, PLANS, money, planAmount, planUnit, type Course, type Currency, type Invoice, type PayMethod, type Period, type Plan, type ProofFile, type Tier, type User } from '../data/model.ts';
 import { hasAnyWay, payOptions, waysLabel } from '../data/gateways.ts';
 import { GW_META } from '../data/gw.ts';
 import { tierLabel, tierNote, tierReq } from '../pages/info.ts';
@@ -100,9 +101,11 @@ function registerBody(L: Lang, err?: string, v: { name?: string; email?: string 
     <button class="btn btn-gold btn-lg" style="width:100%" type="submit">${t(L, 'auth.create')}</button>
   </form><p class="small muted center" style="margin-top:16px">${t(L, 'auth.haveAccount')} <a href="/masuk">${t(L, 'auth.signin')}</a></p>`;
 }
+const levelQ = (v: unknown): Plan | null => ((PLANS as readonly string[]).includes(String(v)) ? (String(v) as Plan) : null);
 account.get('/daftar', (c) => {
-  if (c.get('user')) return c.redirect('/portal');
-  const next = safeNext(c.req.query('lanjut')) || (c.req.query('paket') ? `/portal/paket?jumlah=${c.req.query('paket') === '3' ? 3 : 1}` : '');
+  const lv = levelQ(c.req.query('level')) ?? (c.req.query('paket') === '3' ? 'lengkap' : c.req.query('paket') ? 'standar' : null);
+  if (c.get('user')) return c.redirect(lv ? `/portal/paket?level=${lv}` : '/portal');
+  const next = safeNext(c.req.query('lanjut')) || (lv ? `/portal/paket?level=${lv}` : '');
   const L = langOf(c);
   return render(c, { path: '/daftar', title: t(L, 'auth.registerPage', { site: 'LUAJA' }), desc: t(L, 'auth.registerDesc', { site: 'LUAJA' }), noindex: true, noAds: true, body: authShell(L, t(L, 'auth.journey'), registerBody(L, undefined, {}, next)) });
 });
@@ -175,7 +178,7 @@ account.get('/portal', async (c) => {
   ${pending ? html`<div class="notice" style="margin-bottom:18px">${t(L, 'portal.invoice')} <b>${pending.number}</b> — ${t(L, `inv.status.${pending.status}` as Key)}. <a href="/portal/tagihan/${pending.id}">${t(L, 'portal.openInvoice')}</a></div>` : ''}
   <div class="kpi"><div class="card"><b>${passed}</b><span>${t(L, 'portal.kpi.passed')}</span></div><div class="card"><b>${atts.length}</b><span>${t(L, 'portal.kpi.attempts')}</span></div><div class="card"><b>${COURSES.filter((k) => hasAccess(subs, k, u)).length}</b><span>${t(L, 'portal.kpi.langs')}</span></div></div>
   <h2 style="font-size:var(--fs-4);margin-top:28px">${t(L, 'portal.subs')}</h2>
-  <div class="grid g3">${COURSES.map((k) => { const s = subs[k]; const on = hasAccess(subs, k, u); return html`<div class="card"><h3 style="margin:0 0 6px">${COURSE_META[k].names[L]}</h3>${on ? html`<span class="pill pill-ok">${t(L, 'portal.active')}${s ? ` · ${t(L, 'portal.until', { d: fmtDate(L, s.until) })}` : ''}</span><p style="margin:12px 0 0"><a href="/${COURSE_META[k].slug}">${t(L, 'portal.openPath')}</a></p>` : html`<span class="pill pill-line">${t(L, 'portal.inactive')}</span><p style="margin:12px 0 0"><a href="/portal/paket">${t(L, 'portal.choosePlan')}</a></p>`}</div>`; })}</div>
+  <div class="grid g3">${COURSES.map((k) => { const s = subs[k]; const on = hasAccess(subs, k, u); return html`<div class="card"><h3 style="margin:0 0 6px">${COURSE_META[k].names[L]}</h3>${on ? html`<span class="pill pill-ok">${t(L, 'portal.active')}${s ? ` · ${planName(L, s.plan)} · ${t(L, 'portal.until', { d: fmtDate(L, s.until) })}` : ''}</span><p style="margin:12px 0 0"><a href="/${COURSE_META[k].slug}">${t(L, 'portal.openPath')}</a></p>` : html`<span class="pill pill-line">${t(L, 'portal.inactive')}</span><p style="margin:12px 0 0"><a href="/portal/paket">${t(L, 'portal.choosePlan')}</a></p>`}</div>`; })}</div>
   <h2 style="font-size:var(--fs-4);margin-top:28px">${t(L, 'portal.recent')}</h2>
   ${atts.length ? html`<div class="table-wrap"><table class="table"><tr><th>${t(L, 'portal.th.set')}</th><th>${t(L, 'portal.th.score')}</th><th>${t(L, 'portal.th.predict')}</th><th>${t(L, 'portal.th.date')}</th></tr>${atts.map((a) => { const s = getSet(a.set); return html`<tr><td><a href="/latihan/${a.set}">${s?.title ?? a.set}</a></td><td>${a.pct}%</td><td>${a.score}</td><td>${fmtDate(L, a.at, true)}</td></tr>`; })}</table></div>` : html`<p class="muted">${raw(t(L, 'portal.noAttempts', { link: `<a href="/latihan">${t(L, 'portal.startPractice')}</a>` }))}</p>`}`);
 });
@@ -184,26 +187,35 @@ account.get('/portal/paket', async (c) => {
   const store = c.get('store');
   const [pricing, invs, ways] = await Promise.all([getPricing(store), listUserInvoices(store, c.get('user')!.id), payOptions(store, c.env)]);
   const tiers = (Object.keys(pricing.tiers) as Tier[]).filter((x) => pricing.tiers[x].enabled);
-  const preset3 = c.req.query('jumlah') === '3';
+  const plans = PLANS.filter((x) => pricing.plans[x].enabled);
+  const pick: Plan = levelQ(c.req.query('level')) ?? (c.req.query('jumlah') === '3' ? 'lengkap' : 'pro');
   const lang = langOf(c), L = lang;
   // Mata uang tanpa satu pun cara bayar yang tayang tidak ditawarkan.
   const curs = CURRENCIES.filter((cur) => hasAnyWay(ways, cur));
   const want: Currency = lang === 'ja' ? 'JPY' : lang === 'en' ? 'USD' : 'IDR';
   const defCur: Currency = curs.includes(want) ? want : curs[0] ?? 'IDR';
+  // Semua kombinasi harga untuk skrip total (level × masa bayar × kategori × mata uang), dihitung di server.
+  const table: Record<string, number> = {};
+  for (const pl of plans) for (const pe of PERIODS) for (const ti of tiers) for (const cu of CURRENCIES) table[`${pl}|${pe}|${ti}|${cu}`] = planAmount(pricing, pl, pe, ti, cu);
+  const fmt: Record<string, string> = {};
+  for (const [k, v] of Object.entries(table)) fmt[k] = money(v, k.split('|')[3] as Currency);
   return portal(c, '/portal/paket', t(L, 'portal.plans'), html`
   <div class="page-title"><h1>${t(L, 'plan.title')}</h1><a class="btn btn-ghost btn-sm" href="/harga">${t(L, 'plan.details')}</a></div>
   ${c.req.query('err') ? html`<div class="alert alert-bad">${c.req.query('err')}</div>` : ''}
-  <form method="post" action="/portal/paket" class="card stack" data-buy>
+  <form method="post" action="/portal/paket" class="card stack" data-plan>
     <input type="hidden" name="_csrf" value="${await csrfToken(c, c.get('user')!)}">
-    <div class="field"><span class="lbl">${t(L, 'plan.step1')}</span><div class="grid g3">${COURSES.map((k) => html`<label class="check"><input type="checkbox" name="bahasa" value="${k}" ${preset3 ? raw('checked') : ''}><span><b>${COURSE_META[k].names[L]}</b><small>${COURSE_META[k].levels[0]!.name}–${COURSE_META[k].levels[COURSE_META[k].levels.length - 1]!.name}${k === 'en' ? ' + TOEFL & IELTS' : ''}</small></span></label>`)}</div></div>
+    <div class="field"><span class="lbl">${t(L, 'plan.step1')}</span><div class="grid g3">${plans.map((x) => { const u = planUnit(pricing, x, defCur); return html`<label class="check"><input type="radio" name="level" value="${x}" ${x === pick ? raw('checked') : ''}><span><b>${planName(L, x)}</b><small>${t(L, `lv.${x}.sub` as Key)}</small><small>${money(u.month, defCur)}${t(L, 'lv.mo')} · ${money(u.year, defCur)}${t(L, 'common.yr')}</small></span></label>`; })}</div></div>
+    <div class="field" data-lang-field><span class="lbl">${t(L, 'plan.stepLang')}</span><div class="grid g3">${COURSES.map((k, i) => html`<label class="check"><input type="radio" name="bahasa" value="${k}" ${i === 0 ? raw('checked') : ''}><span><b>${COURSE_META[k].names[L]}</b><small>${COURSE_META[k].levels[0]!.name}–${COURSE_META[k].levels[COURSE_META[k].levels.length - 1]!.name}${k === 'en' ? ' + TOEFL & IELTS' : ''}</small></span></label>`)}</div><small class="muted" data-all-note hidden>${t(L, 'plan.allLangs')}</small></div>
+    <div class="field"><span class="lbl">${t(L, 'plan.stepPeriod')}</span><div class="grid g2">${PERIODS.map((pe) => html`<label class="check"><input type="radio" name="masa" value="${pe}" ${pe === 'tahun' ? raw('checked') : ''}><span><b>${t(L, `plan.period.${pe}` as Key)}</b><small>${t(L, `plan.period.${pe}.sub` as Key)}</small></span></label>`)}</div></div>
     <div class="field"><span class="lbl">${t(L, 'plan.step2')}</span><div class="grid g3">${curs.map((cur) => html`<label class="check"><input type="radio" name="mata_uang" value="${cur}" ${cur === defCur ? raw('checked') : ''}><span><b>${t(L, `plan.cur.${cur}` as Key)}</b><small>${waysLabel(ways, cur, L)}</small></span></label>`)}</div></div>
-    <div class="field"><span class="lbl">${t(L, 'plan.step3')}</span><div class="grid g3">${tiers.map((x, i) => html`<label class="check"><input type="radio" name="kategori" value="${x}" ${i === 0 ? raw('checked') : ''} ${raw(CURRENCIES.map((cur) => { const u = unitPrices(pricing.tiers[x], cur); return `data-one-${cur}="${u.one}" data-three-${cur}="${u.three}"`; }).join(' '))}><span><b>${icon(TIER_ICON[x])} ${tierLabel(pricing, x, L)}</b><small data-tier-price="${x}">${money(unitPrices(pricing.tiers[x], defCur).one, defCur)}${t(L, 'common.perLang')} · ${money(unitPrices(pricing.tiers[x], defCur).three, defCur)} ${t(L, 'common.threeLangs')}</small><small>${tierNote(pricing, x, L)}</small></span></label>`)}</div></div>
+    <div class="field" data-tier-field><span class="lbl">${t(L, 'plan.step3')}</span><div class="grid g3">${tiers.map((x, i) => html`<label class="check"><input type="radio" name="kategori" value="${x}" ${i === 0 ? raw('checked') : ''}><span><b>${icon(TIER_ICON[x])} ${tierLabel(pricing, x, L)}${pricing.tiers[x].discount ? ` · −${pricing.tiers[x].discount}%` : ''}</b><small>${tierNote(pricing, x, L)}</small></span></label>`)}</div><small class="muted" data-month-note hidden>${t(L, 'plan.monthUmum')}</small></div>
     <div class="row between total-bar"><div><small class="muted">${t(L, 'plan.total')}</small><div class="amount" data-total>—</div></div><button class="btn btn-gold btn-lg" type="submit">${t(L, 'plan.create')}</button></div>
-    <p class="small muted" style="margin:0">${t(L, 'plan.note')}</p>
+    <p class="small muted" style="margin:0">${t(L, 'plan.note')} ${t(L, 'lv.noAuto')}</p>
+    <script type="application/json" data-prices>${raw(JSON.stringify(fmt).replace(/</g, '\\u003c'))}</script>
   </form>
-  <script src="/assets/bayar.js?v=3" defer></script>
+  <script src="/assets/paket.js?v=1" defer></script>
   <h2 style="font-size:var(--fs-4);margin-top:28px">${t(L, 'plan.myInvoices')}</h2>
-  ${invs.length ? html`<div class="table-wrap"><table class="table"><tr><th>${t(L, 'plan.th.no')}</th><th>${t(L, 'plan.th.lang')}</th><th>${t(L, 'plan.th.cat')}</th><th>${t(L, 'plan.th.amount')}</th><th>${t(L, 'plan.th.status')}</th><th></th></tr>${invs.map((i) => html`<tr><td>${i.number}</td><td>${i.courses.map((k) => COURSE_META[k].names[L]).join(', ')}</td><td>${tierLabel(pricing, i.tier, L)}</td><td>${money(i.amount, i.currency ?? 'IDR')}</td><td>${statusPill(L, i.status)}</td><td><a href="/portal/tagihan/${i.id}">${t(L, 'plan.open')}</a></td></tr>`)}</table></div>` : html`<p class="muted">${t(L, 'plan.none')}</p>`}`);
+  ${invs.length ? html`<div class="table-wrap"><table class="table"><tr><th>${t(L, 'plan.th.no')}</th><th>${t(L, 'plan.th.level')}</th><th>${t(L, 'plan.th.lang')}</th><th>${t(L, 'plan.th.cat')}</th><th>${t(L, 'plan.th.amount')}</th><th>${t(L, 'plan.th.status')}</th><th></th></tr>${invs.map((i) => html`<tr><td>${i.number}</td><td>${planName(L, i.plan)}${i.period ? html` <small class="muted">${t(L, `plan.period.${i.period}` as Key)}</small>` : ''}</td><td>${i.courses.map((k) => COURSE_META[k].names[L]).join(', ')}</td><td>${tierLabel(pricing, i.tier, L)}</td><td>${money(i.amount, i.currency ?? 'IDR')}</td><td>${statusPill(L, i.status)}</td><td><a href="/portal/tagihan/${i.id}">${t(L, 'plan.open')}</a></td></tr>`)}</table></div>` : html`<p class="muted">${t(L, 'plan.none')}</p>`}`);
 });
 
 account.post('/portal/paket', async (c) => {
@@ -211,19 +223,44 @@ account.post('/portal/paket', async (c) => {
   const f = await c.req.parseBody({ all: true });
   const L = langOf(c);
   if (!(await csrfOk(c, u, String(f._csrf ?? '')))) return c.text(t(L, 'auth.csrf'), 403);
-  const raw = f.bahasa;
-  const courses = (Array.isArray(raw) ? raw : raw ? [raw] : []).map(String).filter((k): k is Course => (COURSES as readonly string[]).includes(k));
+  const err = (k: Key) => c.redirect(`/portal/paket?err=${encodeURIComponent(t(L, k))}`);
+  if (f.level === undefined) return legacyOrder(c, u, f, L, err);
+  const plan = levelQ(f.level);
+  const period: Period = String(f.masa) === 'bulan' ? 'bulan' : 'tahun';
+  const one = String(Array.isArray(f.bahasa) ? f.bahasa[0] : f.bahasa ?? '');
+  const course = (COURSES as readonly string[]).includes(one) ? (one as Course) : null;
+  const tier = (period === 'bulan' ? 'umum' : String(f.kategori ?? 'umum')) as Tier;
+  const currency = (CURRENCIES as readonly string[]).includes(String(f.mata_uang)) ? (String(f.mata_uang) as Currency) : 'IDR';
+  const [pricing, ways] = await Promise.all([getPricing(store), payOptions(store, c.env)]);
+  if (!plan || !pricing.plans[plan]?.enabled) return err('plan.pickLevel');
+  if (plan !== 'lengkap' && !course) return err('plan.pickOne');
+  if (!hasAnyWay(ways, currency)) return err('plan.curNA');
+  if (!pricing.tiers[tier]?.enabled) return err('plan.catNA');
+  if (!(await limit(c.env, `inv:${u.id}`, 10, 3600))) return err('plan.tooMany');
+  const inv = await createInvoice(store, u.id, course ? [course] : [], tier, pricing, currency, { plan, period });
+  await event(store, 'invoice.create', { id: inv.id, amount: inv.amount, currency, plan, period });
+  return c.redirect(`/portal/tagihan/${inv.id}`);
+});
+
+/**
+ * Formulir lama (sebelum level layanan, mis. halaman yang masih terbuka di peramban saat pembaruan): beberapa bahasa,
+ * paket tahunan, harga lama yang tampil di formulir itu. Langganan dari tagihan ini akses penuh.
+ */
+async function legacyOrder(c: Ctx, u: User, f: Record<string, unknown>, L: Lang, err: (k: Key) => Response): Promise<Response> {
+  const store = c.get('store');
+  const rawB = f.bahasa;
+  const courses = (Array.isArray(rawB) ? rawB : rawB ? [rawB] : []).map(String).filter((k): k is Course => (COURSES as readonly string[]).includes(k));
   const tier = String(f.kategori ?? 'umum') as Tier;
   const currency = (CURRENCIES as readonly string[]).includes(String(f.mata_uang)) ? (String(f.mata_uang) as Currency) : 'IDR';
   const [pricing, ways] = await Promise.all([getPricing(store), payOptions(store, c.env)]);
-  if (!courses.length) return c.redirect(`/portal/paket?err=${encodeURIComponent(t(L, 'plan.pickLang'))}`);
-  if (!hasAnyWay(ways, currency)) return c.redirect(`/portal/paket?err=${encodeURIComponent(t(L, 'plan.curNA'))}`);
-  if (!pricing.tiers[tier]?.enabled) return c.redirect(`/portal/paket?err=${encodeURIComponent(t(L, 'plan.catNA'))}`);
-  if (!(await limit(c.env, `inv:${u.id}`, 10, 3600))) return c.redirect(`/portal/paket?err=${encodeURIComponent(t(L, 'plan.tooMany'))}`);
+  if (!courses.length) return err('plan.pickLang');
+  if (!hasAnyWay(ways, currency)) return err('plan.curNA');
+  if (!pricing.tiers[tier]?.enabled) return err('plan.catNA');
+  if (!(await limit(c.env, `inv:${u.id}`, 10, 3600))) return err('plan.tooMany');
   const inv = await createInvoice(store, u.id, courses, tier, pricing, currency);
-  await event(store, 'invoice.create', { id: inv.id, amount: inv.amount, currency });
+  await event(store, 'invoice.create', { id: inv.id, amount: inv.amount, currency, legacy: 1 });
   return c.redirect(`/portal/tagihan/${inv.id}`);
-});
+}
 
 const ACCEPT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 const MAX = 5 * 1024 * 1024;
@@ -262,7 +299,7 @@ account.get('/portal/tagihan/:id', async (c) => {
   ${c.req.query('err') ? html`<div class="alert alert-bad">${c.req.query('err')}</div>` : ''}
   ${inv.status === 'rejected' && inv.reason ? html`<div class="alert alert-bad"><b>${t(L, 'inv.rejectReason')}</b> ${inv.reason}. ${t(L, 'inv.uploadAgain')}</div>` : ''}
   <div class="grid g2" style="align-items:start">
-    <div class="card"><h3 style="margin-top:0">${t(L, 'inv.details')}</h3><table class="table" style="min-width:0"><tr><td>${t(L, 'inv.lang')}</td><td>${inv.courses.map((k) => COURSE_META[k].names[L]).join(', ')}</td></tr><tr><td>${t(L, 'inv.cat')}</td><td>${tierLabel(pricing, inv.tier, L)}</td></tr><tr><td>${t(L, 'inv.period')}</td><td>${t(L, 'inv.days', { d: pricing.days })}</td></tr><tr><td>${t(L, 'inv.created')}</td><td>${fmtDate(L, inv.createdAt, true)}</td></tr>${inv.activeUntil ? html`<tr><td>${t(L, 'inv.activeUntil')}</td><td>${fmtDate(L, inv.activeUntil)}</td></tr>` : ''}</table>
+    <div class="card"><h3 style="margin-top:0">${t(L, 'inv.details')}</h3><table class="table" style="min-width:0"><tr><td>${t(L, 'inv.lang')}</td><td>${inv.courses.map((k) => COURSE_META[k].names[L]).join(', ')}</td></tr><tr><td>${t(L, 'inv.cat')}</td><td>${tierLabel(pricing, inv.tier, L)}</td></tr><tr><td>${t(L, 'inv.level')}</td><td>${planName(L, inv.plan)}${inv.period ? ` · ${t(L, `plan.period.${inv.period}` as Key)}` : ''}</td></tr><tr><td>${t(L, 'inv.period')}</td><td>${t(L, 'inv.days', { d: inv.days ?? pricing.days })}</td></tr><tr><td>${t(L, 'inv.created')}</td><td>${fmtDate(L, inv.createdAt, true)}</td></tr>${inv.activeUntil ? html`<tr><td>${t(L, 'inv.activeUntil')}</td><td>${fmtDate(L, inv.activeUntil)}</td></tr>` : ''}</table>
       <div class="amount" style="margin-top:14px">${money(inv.amount, inv.currency)}</div>
       <p style="margin:12px 0 0"><a class="btn btn-ghost btn-sm" href="/portal/tagihan/${inv.id}/invoice" target="_blank" rel="noopener">${inv.status === 'approved' ? t(L, 'inv.viewReceipt') : t(L, 'inv.viewInvoice')}</a> <a class="btn btn-ghost btn-sm" href="/portal/tagihan/${inv.id}/invoice?unduh=1">${t(L, 'inv.download')}</a></p></div>
     ${inv.status === 'approved' ? html`<div class="card card-tint"><h3 style="margin-top:0">${icon('cek')} ${t(L, 'inv.verified')}</h3><p>${t(L, 'inv.verifiedText')}</p><a class="btn btn-gold" href="/${COURSE_META[inv.courses[0]!].slug}">${t(L, 'inv.startLearning')}</a></div>` :

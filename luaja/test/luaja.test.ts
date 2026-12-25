@@ -10,7 +10,8 @@ import { LESSONS } from '../src/course/index.ts';
 import { validateLesson, grade, clientLesson } from '../src/course/schema.ts';
 import { SETS, nextSet, totalQuestions } from '../src/practice/index.ts';
 import { validateSet, gradeSet, publicSet, IncompleteError, predict } from '../src/practice/types.ts';
-import { DEFAULT_PRICING, priceFor } from '../src/data/model.ts';
+import { DEFAULT_PRICING, planAmount, priceFor, yearSaving } from '../src/data/model.ts';
+import { hasAccess, hasPro, mergePlan } from '../src/data/users.ts';
 import type { Env } from '../src/env.ts';
 
 const stack = JSON.parse(fs.readFileSync(new URL('../../adsense-stack.json', import.meta.url), 'utf8')) as { stack: string[]; primary: Record<string, string> };
@@ -139,16 +140,15 @@ test('alur member: daftar → tagihan → bukti bayar → admin setujui → pela
   // pelajaran berbayar terkunci
   let h = await (await req(e, '/belajar/de-a1-m01-l02', { cookie: member })).text();
   assert.ok(h.includes('Pelajaran khusus member'));
-  // buat tagihan juara 3 bahasa
+  // buat tagihan Lengkap tahunan kategori juara (3 bahasa, potongan 60 %)
   h = await (await req(e, '/portal/paket', { cookie: member })).text();
-  const body = new URLSearchParams({ _csrf: csrfIn(h), kategori: 'juara' });
-  for (const k of ['de', 'en', 'ja']) body.append('bahasa', k);
+  const body = new URLSearchParams({ _csrf: csrfIn(h), level: 'lengkap', masa: 'tahun', kategori: 'juara' });
   r = await req(e, '/portal/paket', { method: 'POST', body, cookie: member });
   assert.equal(r.status, 302);
   const invPath = new URL(r.headers.get('location')!, 'https://luaja.com').pathname;
   h = await (await req(e, invPath, { cookie: member })).text();
   assert.ok(h.includes('901592737762') && h.includes('Yusron Efendi'), 'rekening tampil kepada pemilik tagihan');
-  assert.ok(h.includes('Rp500.000'), 'harga juara 3 bahasa');
+  assert.ok(h.includes('Rp400.000'), 'harga juara Lengkap tahunan: 999.000 − 60 %');
   // rekening tidak ada di halaman publik
   assert.ok(!(await (await req(e, '/harga')).text()).includes('901592737762'));
   // unggah tanpa dokumen promo → ditolak
@@ -485,9 +485,9 @@ test('tiga bahasa: /en dan /ja dirender dalam bahasanya, tautan berawalan, hrefl
     }
   }
   // harga mengikuti bahasa: Rupiah, dolar AS, yen
-  assert.ok((await (await req(e, '/harga')).text()).includes('Rp500.000'));
-  assert.ok((await (await req(e, '/en/harga')).text()).includes('US$32.00'));
-  assert.ok((await (await req(e, '/ja/harga')).text()).includes('¥4,800'));
+  assert.ok((await (await req(e, '/harga')).text()).includes('Rp49.000'));
+  assert.ok((await (await req(e, '/en/harga')).text()).includes('US$2.99'));
+  assert.ok((await (await req(e, '/ja/harga')).text()).includes('¥480'));
   // halaman jalur, jenjang, pelajaran gratis, latihan, info — semuanya tersedia di /en dan /ja
   for (const p of ['/jerman', '/inggris/beginner', '/belajar/ja-n5-m01-l01', '/latihan?bahasa=de', '/latihan/de-a1-p1', '/coba', '/tentang', '/privasi', '/syarat', '/kontak', '/kredit']) {
     for (const L of ['en', 'ja']) {
@@ -743,4 +743,60 @@ test('pustaka: tidak ada tautan media ke alamat sumber yang sudah mati', () => {
     media += (t.match(/"src":"https:\/\/[^"]+\.(mp3|mp4)"/g) ?? []).length;
   }
   assert.ok(media > 1000, `media ${media}`);
+});
+
+
+test('level layanan: harga, potongan tahunan, akses Pro', () => {
+  const P = DEFAULT_PRICING;
+  assert.equal(planAmount(P, 'standar', 'bulan', 'umum'), 49_000);
+  assert.equal(planAmount(P, 'standar', 'tahun', 'umum'), 399_000);
+  assert.equal(planAmount(P, 'pro', 'tahun', 'pelajar'), 419_000); // 599.000 − 30 %, dibulatkan ke ribuan
+  assert.equal(planAmount(P, 'lengkap', 'tahun', 'juara'), 400_000);
+  assert.equal(planAmount(P, 'pro', 'bulan', 'juara'), 79_000, 'bulanan tanpa potongan');
+  assert.equal(planAmount(P, 'lengkap', 'bulan', 'umum', 'USD'), 7.99);
+  assert.equal(planAmount(P, 'standar', 'tahun', 'pelajar', 'JPY'), 2_660);
+  assert.ok(yearSaving(P, 'standar') >= 30);
+  const now = Date.now(), later = now + 86_400_000;
+  assert.equal(hasAccess({ de: { until: later, tier: 'umum', invoiceId: 'x', plan: 'standar' } }, 'de', null, now), true);
+  assert.equal(hasPro({ de: { until: later, tier: 'umum', invoiceId: 'x', plan: 'standar' } }, 'de', null, now), false);
+  assert.equal(hasPro({ de: { until: later, tier: 'umum', invoiceId: 'x', plan: 'pro' } }, 'de', null, now), true);
+  assert.equal(hasPro({ de: { until: later, tier: 'umum', invoiceId: 'x' } }, 'de', null, now), true, 'langganan lama = akses penuh');
+  assert.equal(mergePlan('pro', true, 'standar'), 'pro', 'level aktif yang lebih tinggi dipertahankan');
+  assert.equal(mergePlan('pro', false, 'standar'), 'standar');
+  assert.equal(mergePlan(undefined, true, 'standar'), undefined, 'akses penuh lama tetap penuh');
+});
+
+test('Standar bulanan: 30 hari, simulasi kedua terkunci; Pro membukanya', async () => {
+  const e = env();
+  let r = await req(e, '/daftar', { method: 'POST', body: form({ name: 'Budi', email: 'budi@contoh.id', password: 'rahasia123', setuju: 'on' }) });
+  const member = cookieOf(r);
+  let h = await (await req(e, '/portal/paket', { cookie: member })).text();
+  assert.ok(h.includes('data-plan') && h.includes('data-prices'));
+  r = await req(e, '/portal/paket', { method: 'POST', body: new URLSearchParams({ _csrf: csrfIn(h), level: 'standar', masa: 'bulan', bahasa: 'ja', kategori: 'juara', mata_uang: 'IDR' }), cookie: member });
+  const invPath = new URL(r.headers.get('location')!, 'https://luaja.com').pathname;
+  h = await (await req(e, invPath, { cookie: member })).text();
+  assert.ok(h.includes('Rp49.000'), 'bulanan memakai harga umum');
+  assert.ok(h.includes('30 hari'), 'masa aktif 30 hari');
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+  const fd = new FormData();
+  fd.set('_csrf', csrfIn(h));
+  fd.set('bukti', new File([png], 'transfer.png', { type: 'image/png' }));
+  r = await req(e, `${invPath}/bukti`, { method: 'POST', body: fd, cookie: member });
+  assert.match(r.headers.get('location') ?? '', /ok=1/, 'kategori umum tidak minta dokumen promo');
+  r = await req(e, '/admin/masuk', { method: 'POST', body: form({ email: 'owner@luaja.test', password: 'owner-pass-123' }) });
+  const owner = cookieOf(r);
+  h = await (await req(e, '/admin/pembayaran', { cookie: owner })).text();
+  r = await req(e, `/admin/pembayaran/${invPath.split('/').pop()}/setujui`, { method: 'POST', body: form({ _csrf: csrfIn(h) }), cookie: owner });
+  assert.equal(r.status, 302);
+  const subsRaw = [...(e.DATA as unknown as FakeR2).m.entries()].find(([k]) => k.startsWith('c/subs/'))![1].v;
+  const subs = JSON.parse(subsRaw) as Record<string, { until: number; plan?: string }>;
+  const days = (subs.ja!.until - Date.now()) / 86_400_000;
+  assert.ok(days > 29 && days < 31, `masa aktif ${days}`);
+  assert.equal(subs.ja!.plan, 'standar');
+  assert.equal(subs.de, undefined);
+  // simulasi JLPT N5 kedua khusus Pro
+  r = await req(e, '/simulasi/jlpt-n5/2', { cookie: member });
+  assert.equal(r.status, 302, 'Standar tidak membuka simulasi kedua');
+  r = await req(e, '/simulasi/jlpt-n5/1', { cookie: member });
+  assert.equal(r.status, 200, 'simulasi pertama gratis');
 });

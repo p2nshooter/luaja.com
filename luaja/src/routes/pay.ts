@@ -253,7 +253,7 @@ pay.get('/portal/tagihan/:id/invoice', async (c) => {
 <header><div><div class="brand">${esc(site.name)}</div><div class="muted">${esc(site.tagline)}<br>${esc(site.contact.email)}</div></div><div style="text-align:right"><h1>${esc(title)}</h1><div>${esc(inv.number)}</div><div class="st">${esc(statusTxt)}</div></div></header>
 <div class="grid"><div class="box"><b>${esc(t(L, 'doc.billTo'))}</b><br>${esc(owner?.name ?? '')}<br><span class="muted">${esc(owner?.email ?? '')}</span></div><div class="box"><b>${esc(t(L, 'doc.date'))}</b><br>${esc(t(L, 'doc.createdAt'))}: ${esc(d(inv.createdAt))}<br>${esc(t(L, 'doc.paidAt'))}: ${esc(d(inv.paidAt ?? inv.decidedAt))}<br>${esc(t(L, 'doc.period'))}: ${esc(d(inv.activeFrom))} – ${esc(d(inv.activeUntil))}</div></div>
 <table><tr><th>${esc(t(L, 'doc.desc'))}</th><th>${esc(t(L, 'doc.cat'))}</th><th class="r">${esc(t(L, 'doc.amount'))}</th></tr>
-<tr><td>${esc(t(L, 'doc.sub', { d: pricing.days }))} · ${esc(inv.courses.map((k) => COURSE_META[k].names[L]).join(', '))}</td><td>${esc(tierLabel(pricing, inv.tier, L))}</td><td class="r">${esc(money(inv.amount, inv.currency))}</td></tr>
+<tr><td>${esc(t(L, 'doc.sub', { d: inv.days ?? pricing.days }))} · ${esc(inv.courses.map((k) => COURSE_META[k].names[L]).join(', '))}</td><td>${esc(tierLabel(pricing, inv.tier, L))}</td><td class="r">${esc(money(inv.amount, inv.currency))}</td></tr>
 <tr class="tot"><td colspan="2">${esc(t(L, 'doc.total'))} (${esc(inv.currency)})</td><td class="r">${esc(money(inv.amount, inv.currency))}</td></tr></table>
 <div class="box"><b>${esc(t(L, 'doc.payment'))}</b><br>${esc(method)}${unpaidWays}</div>
 <footer>${esc(t(L, 'doc.footer', { site: site.name }))}</footer>

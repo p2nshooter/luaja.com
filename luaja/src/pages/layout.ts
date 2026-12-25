@@ -9,7 +9,7 @@ import { clientDict, LANGS, LANG_NAME, PREFIX, UI_LOCALE, t, type Lang } from '.
 import type { Country, Mood } from './scene.ts';
 
 /** Versi aset — naikkan setiap CSS/JS berubah agar cache peramban dan CDN ikut berganti. */
-export const ASSET_V = '8';
+export const ASSET_V = '9';
 
 const ICON: Record<string, string> = {
   tangga: '<path d="M4 20h4v-4h4v-4h4V8h4V4"/>',
