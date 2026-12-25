@@ -790,4 +790,6 @@ textarea{min-height:120px;resize:vertical;line-height:1.5}
   .compare-wrap .compare td:first-child{display:block;padding-top:12px}
   .compare-wrap .compare td:first-child::before{display:none}
   .compare-wrap .compare td.num{white-space:normal}
+  .compare-wrap .compare td.num br{display:none}
+  .compare-wrap .compare td.num small{grid-column:2;margin-top:-8px;font-family:var(--f-text);font-size:var(--fs-0)}
 }
