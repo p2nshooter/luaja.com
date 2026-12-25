@@ -4,8 +4,8 @@
  * Setiap klaim di sini harus benar untuk produk hari ini; materi yang belum terbit disebut „terbit bertahap“.
  */
 import { html, raw, type Raw } from '../lib/html.ts';
-import { COURSE_META, COURSES, money, unitPrices, type Course, type Currency, type Pricing, type SiteContent } from '../data/model.ts';
-import { t, tri, type Lang, type Tri } from '../lib/i18n.ts';
+import { COURSE_META, COURSES, money, planUnit, yearSaving, PLANS, type Course, type Currency, type Plan, type Pricing, type SiteContent } from '../data/model.ts';
+import { t, tri, type Key, type Lang, type Tri } from '../lib/i18n.ts';
 import { LESSONS } from '../course/index.ts';
 import { SETS, totalQuestions } from '../practice/index.ts';
 import { icon } from './layout.ts';
@@ -86,20 +86,30 @@ function moodBar(L: Lang, current: Mood): Raw {
   return html`<nav class="mood-bar" aria-label="${t(L, 'mood.label')}">${MOODS.map((m) => html`<a href="?mood=${m}" rel="nofollow" ${m === current ? raw('aria-current="true"') : ''} title="${t(L, `mood.${m}`)}" aria-label="${t(L, `mood.${m}`)}">${raw(MOOD_ICON[m])}</a>`)}</nav>`;
 }
 
+const PLAN_KEY: Record<Plan, Key> = { standar: 'lv.standar', pro: 'lv.pro', lengkap: 'lv.lengkap' };
+const PLAN_SUB: Record<Plan, Key> = { standar: 'lv.standar.sub', pro: 'lv.pro.sub', lengkap: 'lv.lengkap.sub' };
+const PLAN_FEATS: Record<Plan, Key[]> = {
+  standar: ['lv.std.f1', 'lv.std.f2', 'lv.std.f3', 'lv.std.f4'],
+  pro: ['lv.pro.f1', 'lv.pro.f2', 'lv.pro.f3', 'lv.pro.f4'],
+  lengkap: ['lv.all.f1', 'lv.all.f2', 'lv.all.f3', 'lv.all.f4'],
+};
+/** Nama level layanan; tanpa level = langganan lama akses penuh. */
+export const planName = (L: Lang, plan?: Plan): string => (plan ? t(L, PLAN_KEY[plan]) : t(L, 'lv.legacy'));
+
+/** Empat kartu level layanan (pemilik, 25 Des 2026): Gratis · Standar · Pro (disarankan) · Lengkap. */
 export function priceCards(p: Pricing, L: Lang, o: { compact?: boolean } = {}): Raw {
-  const cur = CUR_FOR[L], u = unitPrices(p.tiers.umum, cur), yr = t(L, 'common.yr');
-  const save = u.one * 3 - u.three;
-  const perks1 = (['price.perk1.1', 'price.perk1.2', 'price.perk1.3', 'price.perk1.4', 'price.perk1.5'] as const).map((k) => t(L, k));
-  const perks3 = [t(L, 'price.perk3.1'), t(L, 'price.perk3.2'), t(L, 'price.perk3.3'), ...(save > 0 ? [t(L, 'price.perk3.save', { v: money(save, cur) })] : []), t(L, 'price.perk3.5')];
-  const pel = unitPrices(p.tiers.pelajar, cur), jua = unitPrices(p.tiers.juara, cur);
-  return html`<div class="pricing">
-  <div class="price reveal"><h3>${t(L, 'price.one')}</h3><div><div class="amount">${money(u.one, cur)}</div><div class="per">${t(L, 'price.one.per')}</div></div><ul>${perks1.map((x) => html`<li>${x}</li>`)}</ul><a class="btn btn-ghost" href="/daftar?paket=1">${t(L, 'price.choose1')}</a></div>
-  <div class="price featured reveal" data-delay="1"><span class="tag">${t(L, 'price.tag')}</span><h3>${t(L, 'price.three')}</h3><div><div class="amount">${money(u.three, cur)}</div><div class="per">${t(L, 'price.three.per')}</div></div><ul>${perks3.map((x) => html`<li>${x}</li>`)}</ul><a class="btn btn-gold" href="/daftar?paket=3">${t(L, 'price.choose3')}</a></div>
+  const cur = CUR_FOR[L], mo = t(L, 'lv.mo');
+  const plans = PLANS.filter((x) => p.plans[x].enabled);
+  const card = (plan: Plan, i: number) => {
+    const u = planUnit(p, plan, cur), featured = plan === 'pro';
+    return html`<div class="price ${featured ? 'featured' : ''} reveal" data-delay="${i + 1}">${featured ? html`<span class="tag">${t(L, 'price.tag')}</span>` : ''}<div><h3>${planName(L, plan)}</h3><p class="sub">${t(L, PLAN_SUB[plan])}</p></div><div><div class="amount">${money(u.month, cur)}<span class="mo">${mo}</span></div><div class="per">${t(L, 'lv.orYear', { v: money(u.year, cur), p: yearSaving(p, plan) })}</div></div><ul>${PLAN_FEATS[plan].map((k) => html`<li>${t(L, k)}</li>`)}</ul><a class="btn ${featured ? 'btn-gold' : 'btn-ghost'}" href="/daftar?level=${plan}">${t(L, 'lv.cta.pick', { plan: planName(L, plan) })}</a></div>`;
+  };
+  const pel = p.tiers.pelajar, jua = p.tiers.juara;
+  return html`<div class="pricing pricing-4">
+  <div class="price reveal"><div><h3>${t(L, 'lv.free')}</h3><p class="sub">${t(L, 'lv.free.sub')}</p></div><div><div class="amount">${money(0, cur)}</div><div class="per">${t(L, 'lv.forever')}</div></div><ul>${(['lv.free.f1', 'lv.free.f2', 'lv.free.f3', 'lv.free.f4'] as const).map((k) => html`<li>${t(L, k)}</li>`)}</ul><a class="btn btn-ghost" href="/coba">${t(L, 'lv.cta.free')}</a></div>
+  ${plans.map((x, i) => card(x, i))}
   </div>
-  ${o.compact ? '' : html`<div class="promo-strip" style="margin-top:18px">
-    ${p.tiers.pelajar.enabled ? html`<div class="promo reveal"><span class="icon-tile">${icon('sekolah')}</span><div><b>${t(L, 'price.student')}</b><p>${t(L, 'price.student.text', { one: money(pel.one, cur), three: money(pel.three, cur), yr })}</p></div></div>` : ''}
-    ${p.tiers.juara.enabled ? html`<div class="promo reveal" data-delay="1"><span class="icon-tile">${icon('piala')}</span><div><b>${t(L, 'price.champ')}</b><p>${t(L, 'price.champ.text', { one: money(jua.one, cur), three: money(jua.three, cur), yr })}</p></div></div>` : ''}
-  </div>`}`;
+  ${o.compact ? '' : html`<p class="center small muted" style="margin:16px 0 0">${pel.enabled || jua.enabled ? html`${t(L, 'lv.promoLine', { s: pel.discount, c: jua.discount })} ` : ''}${t(L, 'lv.noAuto')}</p>`}`;
 }
 
 function courseCard(c: Course, p: Pricing, i: number, L: Lang): Raw {
@@ -107,7 +117,7 @@ function courseCard(c: Course, p: Pricing, i: number, L: Lang): Raw {
   return html`<a class="card course-card lift reveal" data-delay="${i}" href="/${m.slug}">
   <div class="thumb">${raw(scene(c, mood, { w: 1600, h: 900, id: `thumb-${c}`, seed: 11 + i }))}<div class="fig">${raw(figure(POSE_FOR[c], { mood, small: true }))}</div></div>
   <div class="body"><h3>${flagPill(c)} ${m.names[L]}</h3><div class="levels">${m.levels.map((l) => html`<span>${l.name}</span>`)}</div><p class="muted" style="margin:0;font-size:var(--fs-1)">${tri(L, copy.lead).split(/(?<=[.。])\s*/)[0]}</p>
-  <div class="cta"><span class="pill pill-gold">${money(unitPrices(p.tiers.umum, cur).one, cur)}${t(L, 'common.yr')}</span><span class="btn btn-ghost btn-sm">${t(L, 'home.card.view')} ${icon('panah')}</span></div></div></a>`;
+  <div class="cta"><span class="pill pill-gold">${t(L, 'lv.from', { v: money(planUnit(p, 'standar', cur).month, cur) })}</span><span class="btn btn-ghost btn-sm">${t(L, 'home.card.view')} ${icon('panah')}</span></div></div></a>`;
 }
 
 export function homePage(o: { site: SiteContent; pricing: Pricing; mood: Mood; lang: Lang }): Raw {
@@ -175,7 +185,7 @@ export function homePage(o: { site: SiteContent; pricing: Pricing; mood: Mood; l
 
 export function coursePage(o: { site: SiteContent; pricing: Pricing; course: Course; mood: Mood; lang: Lang }): Raw {
   const c = o.course, m = COURSE_META[c], copy = COURSE_COPY[c], p = o.pricing, L = o.lang, cur = CUR_FOR[L];
-  const u = unitPrices(p.tiers.umum, cur);
+  const std = planUnit(p, 'standar', cur), all = planUnit(p, 'lengkap', cur);
   const name = m.names[L], first = m.levels[0]!.name, last = m.levels[m.levels.length - 1]!.name;
   const lessons = LESSONS.filter((l) => l.course === c).length, sets = SETS.filter((s) => s.course === c);
   return html`
@@ -187,7 +197,7 @@ export function coursePage(o: { site: SiteContent; pricing: Pricing; course: Cou
       <p class="eyebrow">${t(L, 'course.eyebrow', { name, native: m.native })}</p>
       <h1>${tri(L, copy.h1)}</h1>
       <p class="lead">${tri(L, copy.lead)}</p>
-      <div class="hero-actions"><a class="btn btn-gold btn-lg" href="/belajar/${FREE_LESSON[c]}">${icon('main')} ${t(L, 'course.tryFree', { level: first })}</a><a class="btn btn-white btn-lg" href="/harga">${money(u.one, cur)}${t(L, 'common.yr')}</a></div>
+      <div class="hero-actions"><a class="btn btn-gold btn-lg" href="/belajar/${FREE_LESSON[c]}">${icon('main')} ${t(L, 'course.tryFree', { level: first })}</a><a class="btn btn-white btn-lg" href="/harga">${t(L, 'lv.from', { v: money(std.month, cur) })}</a></div>
       <div class="hero-note"><span>${icon('cek')} ${t(L, 'course.levels', { n: m.levels.length })}</span><span>${icon('cek')} ${t(L, 'common.lessons', { n: lessons })}</span><span>${icon('cek')} ${t(L, 'common.packs', { n: sets.length })} · ${t(L, 'common.questions', { n: sets.reduce((n, s) => n + s.questions.length, 0) })}</span><span>${icon('cek')} ${t(L, 'course.audio', { locale: m.locale })}</span></div>
     </div>
     <div class="hero-figure" data-figure="${POSE_FOR[c]}">${raw(figure(POSE_FOR[c], { mood: o.mood }))}</div>
@@ -207,7 +217,7 @@ export function coursePage(o: { site: SiteContent; pricing: Pricing; course: Cou
 </div></section>
 
 <section class="section"><div class="wrap">
-  <div class="center reveal"><p class="eyebrow" style="justify-content:center">${t(L, 'course.price.eyebrow')}</p><h2>${t(L, 'course.price.title', { name, v: money(u.one, cur) })}</h2><p class="lead">${t(L, 'course.price.lead', { v: money(u.three, cur) })}</p></div>
+  <div class="center reveal"><p class="eyebrow" style="justify-content:center">${t(L, 'course.price.eyebrow')}</p><h2>${t(L, 'course.price.title', { name, v: money(std.month, cur) })}</h2><p class="lead">${t(L, 'course.price.lead', { v: money(all.month, cur) })}</p></div>
   <div style="margin-top:28px">${priceCards(p, L)}</div>
 </div></section>
 

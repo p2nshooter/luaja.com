@@ -4,7 +4,7 @@ import type { HonoEnv, Ctx } from '../lib/session.ts';
 import { base, render } from '../lib/render.ts';
 import { t, type Lang } from '../lib/i18n.ts';
 import { getSite } from '../data/settings.ts';
-import { hasAccess } from '../data/users.ts';
+import { hasPro } from '../data/users.ts';
 import { COURSE_META } from '../data/model.ts';
 import { crumbs } from '../pages/layout.ts';
 import { examPage, runnerPage, simIndexPage } from '../pages/exam.ts';
@@ -29,7 +29,7 @@ exam.get('/simulasi/:exam', async (c) => {
   return render(c, {
     path: `/simulasi/${e.id}`, site, theme: e.course, active: 'latihan',
     title: `${t(lang, 'sim.title', { exam: e.name })} | ${site.name}`, desc: t(lang, 'sim.lead'),
-    body: examPage({ exam: e, unlocked: hasAccess(c.get('subs'), e.course, c.get('user')), lang }),
+    body: examPage({ exam: e, unlocked: hasPro(c.get('subs'), e.course, c.get('user')), lang }),
     jsonLd: [crumbs(base(c), [[t(lang, 'sim.eyebrow'), '/simulasi'], [e.name, `/simulasi/${e.id}`]], lang)],
   });
 });
@@ -38,7 +38,7 @@ exam.get('/simulasi/:exam/:n{[0-9]+}', async (c) => {
   const e = getExam(c.req.param('exam'));
   const m = e && getMock(`${e.id}-s${c.req.param('n')}`);
   if (!e || !m) return c.notFound();
-  if (!m.free && !hasAccess(c.get('subs'), e.course, c.get('user'))) return c.redirect(`/simulasi/${e.id}?kunci=${m.n}`, 302);
+  if (!m.free && !hasPro(c.get('subs'), e.course, c.get('user'))) return c.redirect(`/simulasi/${e.id}?kunci=${m.n}`, 302);
   const lang = L(c), site = await getSite(c.get('store'));
   const next = m.n < mocksOf(e.id).length ? `/simulasi/${e.id}/${m.n + 1}` : null;
   return render(c, { path: `/simulasi/${e.id}/${m.n}`, site, theme: e.course, active: 'latihan', noAds: true, noindex: true, title: `${m.title} | ${site.name}`, desc: t(lang, 'sim.lead'), body: runnerPage({ mock: m, exam: e, loggedIn: Boolean(c.get('user')), nextUrl: next, lang }) });
@@ -48,7 +48,7 @@ exam.post('/api/simulasi/:id/nilai', async (c) => {
   const m = getMock(c.req.param('id'));
   if (!m) return c.json({ ok: false }, 404);
   const e = getExam(m.exam)!;
-  if (!m.free && !hasAccess(c.get('subs'), e.course, c.get('user'))) return c.json({ ok: false, error: t(L(c), 'practice.memberSet', { name: COURSE_META[e.course].names[L(c)] }) }, 403);
+  if (!m.free && !hasPro(c.get('subs'), e.course, c.get('user'))) return c.json({ ok: false, error: t(L(c), 'sim.memberOnly', { name: COURSE_META[e.course].names[L(c)] }) }, 403);
   if (!(await limit(c.env, `sim:${c.req.header('cf-connecting-ip') ?? 'x'}`, 30, 600))) return c.json({ ok: false }, 429);
   const body = (await c.req.json().catch(() => ({}))) as { answers?: Record<string, unknown> };
   const r = gradeMock(m, body.answers ?? {});

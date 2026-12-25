@@ -16,7 +16,7 @@ import { isAdmin, updateUser } from './data/users.ts';
 import { limit } from './lib/ratelimit.ts';
 import { getPricing, getSite } from './data/settings.ts';
 import { hasAccess } from './data/users.ts';
-import { COURSE_META, COURSES, siteFor, unitPrices, money, type Course } from './data/model.ts';
+import { COURSE_META, COURSES, siteFor, planUnit, money, type Course } from './data/model.ts';
 import { getProgress, recordQuiz, saveAttempt } from './data/progress.ts';
 import { ASSET_V, courseJsonLd, crumbs, faqJsonLd, logoMark } from './pages/layout.ts';
 import { cobaPage, coursePage, CUR_FOR, homePage, notFoundPage } from './pages/public.ts';
@@ -253,7 +253,7 @@ app.get('/', async (c) => {
   const local = siteFor(site, lang);
   return render(c, {
     path: '/', site, title: t(lang, 'home.title', { name: site.name }), desc: local.description, mood, active: 'beranda',
-    body: homePage({ site: local, pricing, mood, lang }), jsonLd: [faqJsonLd(local.faq), ...COURSES.map((k) => courseJsonLd(base(c), site, k, pricing.tiers.umum.one, lang))],
+    body: homePage({ site: local, pricing, mood, lang }), jsonLd: [faqJsonLd(local.faq), ...COURSES.map((k) => courseJsonLd(base(c), site, k, pricing.plans.standar.year, lang))],
   });
 });
 for (const code of COURSES) {
@@ -267,7 +267,7 @@ for (const code of COURSES) {
       path: `/${m.slug}`, site, theme: code, mood, active: m.slug,
       title: t(lang, 'course.title', { name: m.names[lang], a: first.name, b: last.name, site: site.name }),
       desc: t(lang, 'course.desc', { name: m.names[lang], native: m.native, levels: m.levels.map((l) => l.name).join(', ') }),
-      body: coursePage({ site, pricing, course: code, mood, lang }), jsonLd: [crumbs(base(c), [[m.names[lang], `/${m.slug}`]], lang), courseJsonLd(base(c), site, code, pricing.tiers.umum.one, lang)],
+      body: coursePage({ site, pricing, course: code, mood, lang }), jsonLd: [crumbs(base(c), [[m.names[lang], `/${m.slug}`]], lang), courseJsonLd(base(c), site, code, pricing.plans.standar.year, lang)],
     });
   });
   app.get(`/${m.slug}/:level`, async (c) => {
@@ -292,8 +292,8 @@ app.get('/coba', async (c) => {
 app.get('/harga', async (c) => {
   const store = c.get('store'), lang = L(c), cur = CUR_FOR[lang];
   const [site, pricing] = await Promise.all([getSite(store), getPricing(store)]);
-  const u = unitPrices(pricing.tiers.umum, cur);
-  return render(c, { path: '/harga', site, active: 'harga', title: t(lang, 'pricing.pageTitle', { one: money(u.one, cur), site: site.name }), desc: t(lang, 'pricing.pageDesc', { one: money(u.one, cur), three: money(u.three, cur) }), body: pricingPage({ site, pricing, lang }), jsonLd: [crumbs(base(c), [[t(lang, 'pricing.eyebrow'), '/harga']], lang)] });
+  const mo = (x: 'standar' | 'pro' | 'lengkap') => money(planUnit(pricing, x, cur).month, cur);
+  return render(c, { path: '/harga', site, active: 'harga', title: t(lang, 'pricing.pageTitle', { m: mo('standar'), site: site.name }), desc: t(lang, 'pricing.pageDesc', { m: mo('standar'), p: mo('pro'), a: mo('lengkap') }), body: pricingPage({ site, pricing, lang }), jsonLd: [crumbs(base(c), [[t(lang, 'pricing.eyebrow'), '/harga']], lang)] });
 });
 app.get('/latihan', async (c) => {
   const q = c.req.query('bahasa'), lang = L(c);

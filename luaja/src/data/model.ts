@@ -86,25 +86,81 @@ export type Tier = 'umum' | 'pelajar' | 'juara';
 export type Currency = 'IDR' | 'USD' | 'JPY';
 export const CURRENCIES: readonly Currency[] = ['IDR', 'USD', 'JPY'];
 
-export interface TierPrice { one: number; three: number; label: string; note: string; requires: string | null; enabled: boolean; usd: { one: number; three: number }; jpy: { one: number; three: number } }
+/**
+ * Kategori harga (umum / pelajar / juara). Sejak 25 Des 2026 (pemilik menyetujui empat level layanan) kategori memberi
+ * potongan persen `discount` atas harga TAHUNAN level layanan. one/three/usd/jpy = harga lama (tagihan lama, uji).
+ */
+export interface TierPrice { one: number; three: number; label: string; note: string; requires: string | null; enabled: boolean; usd: { one: number; three: number }; jpy: { one: number; three: number }; discount: number }
+
+/**
+ * Level layanan (pemilik, 25 Des 2026): Gratis (tanpa akun berbayar) · Standar (1 bahasa: semua pelajaran, kosakata,
+ * latihan soal, pustaka) · Pro (Standar + seluruh simulasi ujian penuh) · Lengkap (Pro untuk ketiga bahasa).
+ */
+export type Plan = 'standar' | 'pro' | 'lengkap';
+export const PLANS: readonly Plan[] = ['standar', 'pro', 'lengkap'];
+/** Masa bayar: bulanan atau tahunan. */
+export type Period = 'bulan' | 'tahun';
+export const PERIODS: readonly Period[] = ['bulan', 'tahun'];
+export interface PlanPrice { month: number; year: number; usd: { month: number; year: number }; jpy: { month: number; year: number }; enabled: boolean }
+
 export interface Pricing {
   /** Harga per tahun: one/three dalam Rupiah, usd/jpy dalam dolar AS dan yen (diatur pengelola). */
   tiers: Record<Tier, TierPrice>;
-  /** Masa aktif langganan, hari. */
+  /** Harga level layanan per bulan dan per tahun dalam tiga mata uang. */
+  plans: Record<Plan, PlanPrice>;
+  /** Masa aktif paket tahunan, hari. */
   days: number;
+  /** Masa aktif paket bulanan, hari. */
+  monthDays: number;
   updatedAt: number;
 }
 
 export const DEFAULT_PRICING: Pricing = {
   tiers: {
     // USD/JPY awal ≈ kurs Nov 2026 (Rp15.800/USD, Rp105/JPY), dibulatkan; pengelola bisa mengubah di Admin → Harga.
-    umum: { one: 500_000, three: 1_300_000, usd: { one: 32, three: 82 }, jpy: { one: 4_800, three: 12_400 }, label: 'Umum', note: 'Untuk semua orang.', requires: null, enabled: true },
-    pelajar: { one: 350_000, three: 1_000_000, usd: { one: 22, three: 63 }, jpy: { one: 3_300, three: 9_500 }, label: 'Promo pelajar', note: 'Pelajar sampai kelas 12 / 3 SMK sederajat, dengan surat keterangan pelajar terbaru.', requires: 'Surat keterangan pelajar terbaru (foto/PDF)', enabled: true },
-    juara: { one: 200_000, three: 500_000, usd: { one: 13, three: 32 }, jpy: { one: 1_900, three: 4_800 }, label: 'Promo juara kelas', note: 'Juara 1, 2 atau 3 di kelas, dengan bukti juara kelas tahun berjalan saat mendaftar.', requires: 'Bukti juara kelas tahun ini (rapor/piagam, foto/PDF)', enabled: true },
+    umum: { one: 500_000, three: 1_300_000, usd: { one: 32, three: 82 }, jpy: { one: 4_800, three: 12_400 }, label: 'Umum', note: 'Untuk semua orang.', requires: null, enabled: true, discount: 0 },
+    pelajar: { one: 350_000, three: 1_000_000, usd: { one: 22, three: 63 }, jpy: { one: 3_300, three: 9_500 }, label: 'Promo pelajar', note: 'Pelajar sampai kelas 12 / 3 SMK sederajat, dengan surat keterangan pelajar terbaru.', requires: 'Surat keterangan pelajar terbaru (foto/PDF)', enabled: true, discount: 30 },
+    juara: { one: 200_000, three: 500_000, usd: { one: 13, three: 32 }, jpy: { one: 1_900, three: 4_800 }, label: 'Promo juara kelas', note: 'Juara 1, 2 atau 3 di kelas, dengan bukti juara kelas tahun berjalan saat mendaftar.', requires: 'Bukti juara kelas tahun ini (rapor/piagam, foto/PDF)', enabled: true, discount: 60 },
+  },
+  // Harga disetujui pemilik 25 Des 2026. USD/JPY ≈ kurs Des 2026 (Rp16.000/USD, Rp105/JPY), dibulatkan.
+  plans: {
+    standar: { month: 49_000, year: 399_000, usd: { month: 2.99, year: 24.99 }, jpy: { month: 480, year: 3_800 }, enabled: true },
+    pro: { month: 79_000, year: 599_000, usd: { month: 4.99, year: 37.99 }, jpy: { month: 750, year: 5_700 }, enabled: true },
+    lengkap: { month: 129_000, year: 999_000, usd: { month: 7.99, year: 62.99 }, jpy: { month: 1_200, year: 9_500 }, enabled: true },
   },
   days: 365,
+  monthDays: 30,
   updatedAt: 0,
 };
+
+/** Bahasa yang dibuka sebuah level: Lengkap = ketiganya; Standar/Pro = satu bahasa pilihan. */
+export function planCourses(plan: Plan, course: Course | null): Course[] {
+  if (plan === 'lengkap') return [...COURSES];
+  return course ? [course] : [];
+}
+/** Harga dasar level per bulan/tahun dalam satu mata uang. */
+export function planUnit(p: Pricing, plan: Plan, cur: Currency): { month: number; year: number } {
+  const x = p.plans[plan];
+  return cur === 'USD' ? x.usd : cur === 'JPY' ? x.jpy : { month: x.month, year: x.year };
+}
+/** Bulatkan harga setelah potongan: Rupiah ke ribuan, yen ke puluhan, dolar ke sen. */
+export function roundMoney(n: number, cur: Currency): number {
+  if (cur === 'USD') return Math.round(n * 100) / 100;
+  if (cur === 'JPY') return Math.round(n / 10) * 10;
+  return Math.round(n / 1000) * 1000;
+}
+/** Potongan kategori hanya untuk paket tahunan (dokumen promo diperiksa sekali setahun); bulanan selalu harga umum. */
+export function planAmount(p: Pricing, plan: Plan, period: Period, tier: Tier, cur: Currency = 'IDR'): number {
+  const u = planUnit(p, plan, cur);
+  if (period === 'bulan') return u.month;
+  const d = Math.min(90, Math.max(0, p.tiers[tier]?.discount ?? 0));
+  return d ? roundMoney(u.year * (1 - d / 100), cur) : u.year;
+}
+/** Hemat paket tahunan dibanding 12 × bulanan, persen dibulatkan. */
+export function yearSaving(p: Pricing, plan: Plan): number {
+  const x = p.plans[plan];
+  return x.month > 0 ? Math.round((1 - x.year / (x.month * 12)) * 100) : 0;
+}
 
 /** Harga paket: 1 bahasa = harga satuan; 3 bahasa = harga paket; 2 bahasa = 2 × satuan (turunan, bisa diubah admin). */
 export function unitPrices(t: TierPrice, cur: Currency): { one: number; three: number } {
@@ -222,7 +278,8 @@ export interface User {
 }
 
 /** Masa aktif per bahasa (ms epoch). Akses = sekarang < until. */
-export type Subs = Partial<Record<Course, { until: number; tier: Tier; invoiceId: string }>>;
+/** plan kosong = langganan lama (sebelum level layanan) dan diperlakukan sebagai akses penuh (setara Pro). */
+export type Subs = Partial<Record<Course, { until: number; tier: Tier; invoiceId: string; plan?: Plan }>>;
 
 /* ── tagihan ─────────────────────────────────────────────────────────────── */
 
@@ -245,6 +302,11 @@ export interface Invoice {
   userId: string;
   courses: Course[];
   tier: Tier;
+  /** Level layanan dan masa bayar (tagihan lama tanpa nilai ini = paket tahunan akses penuh). */
+  plan?: Plan;
+  period?: Period;
+  /** Masa aktif tagihan ini, hari (tagihan lama tanpa nilai ini memakai Pricing.days). */
+  days?: number;
   amount: number;
   /** Mata uang tagihan (tagihan lama tanpa nilai ini = IDR). */
   currency: Currency;
@@ -334,15 +396,15 @@ const COPY_ID: SiteCopy = {
   ]),
   steps: steps('Cara mulai', [
     ['Ikuti pelajaran gratis', 'Pelajaran pertama setiap jalur terbuka untuk semua, tanpa registrasi.'],
-    ['Pilih bahasa & paket', 'Satu bahasa atau tiga bahasa sekaligus, dalam IDR, USD atau JPY; pelajar dan juara kelas memperoleh harga khusus.'],
-    ['Bayar & mulai belajar', 'Bayar otomatis (PayPal, kartu, QRIS/VA bila tersedia) dan akses terbuka seketika, atau transfer bank lalu unggah bukti. Seluruh materi terbuka satu tahun penuh.'],
+    ['Pilih level & bahasa', 'Standar atau Pro untuk satu bahasa, atau Lengkap untuk ketiganya; bayar bulanan atau tahunan dalam IDR, USD atau JPY. Pelajar dan juara kelas memperoleh potongan paket tahunan.'],
+    ['Bayar & mulai belajar', 'Bayar otomatis (PayPal, kartu, QRIS/VA bila tersedia) dan akses terbuka seketika, atau transfer bank lalu unggah bukti. Akses berjalan 30 hari (bulanan) atau 365 hari (tahunan).'],
   ]),
   faq: faq([
     ['Apakah sesuai untuk pemula yang benar-benar dari nol?', 'Ya. Jenjang pertama setiap bahasa (A1, Beginner, N5) dimulai dari alfabet, bunyi dan sapaan, dengan penjelasan berbahasa Indonesia pada setiap langkah.'],
     ['Materi apa yang sudah tersedia sekarang?', 'Modul pertama Jerman A1, Inggris Beginner dan Jepang N5 (masing-masing lima pelajaran sepuluh langkah) serta bank latihan soal: Goethe A1–B1, Cambridge A1–A2, TOEFL ITP, IELTS Academic Reading, JLPT N5–N4 dan seri penguatan. Modul dan jenjang berikutnya terbit bertahap; jumlah terkini selalu tampil di halaman jalur dan latihan.'],
-    ['Apa yang termasuk dalam satu paket bahasa?', 'Seluruh materi bahasa tersebut yang tersedia dan yang terbit selama masa aktif — pelajaran, kosakata, latihan, kuis dan seluruh paket latihan soal — selama satu tahun. Paket Bahasa Inggris juga mencakup latihan TOEFL dan IELTS.'],
-    ['Bagaimana cara membayar?', 'Pilih paket di portal, lalu tagihan menampilkan semua cara bayar yang tersedia: pembayaran otomatis (PayPal, kartu, QRIS/VA bila aktif) membuka akses seketika; transfer bank diikuti unggah bukti dan akses terbuka setelah terverifikasi. Pembayaran dapat dalam IDR, USD atau JPY dan setiap tagihan memiliki invoice.'],
-    ['Bagaimana memperoleh harga pelajar atau juara kelas?', 'Pilih kategori yang sesuai saat memesan, lalu unggah surat keterangan pelajar terbaru atau bukti juara kelas tahun berjalan bersama bukti pembayaran. Harga khusus berlaku satu tahun; perpanjangan memerlukan dokumen terbaru.'],
+    ['Apa beda Standar, Pro dan Lengkap?', 'Standar membuka seluruh pelajaran, kosakata, latihan soal berkunci dan pustaka satu bahasa. Pro menambahkan seluruh simulasi ujian penuh berformat resmi (Goethe, TOEFL, IELTS, JLPT) dengan prediksi nilai. Lengkap adalah Pro untuk Jerman, Inggris dan Jepang sekaligus. Materi baru yang terbit selama masa aktif ikut terbuka.'],
+    ['Bagaimana cara membayar?', 'Pilih level dan masa bayar di portal, lalu tagihan menampilkan semua cara bayar yang tersedia: pembayaran otomatis (PayPal, kartu, QRIS/VA bila aktif) membuka akses seketika; transfer bank diikuti unggah bukti dan akses terbuka setelah terverifikasi. Pembayaran dapat dalam IDR, USD atau JPY dan setiap tagihan memiliki invoice. Langganan tidak diperpanjang otomatis.'],
+    ['Bagaimana memperoleh harga pelajar atau juara kelas?', 'Pilih paket tahunan dan kategori yang sesuai saat memesan, lalu unggah surat keterangan pelajar terbaru atau bukti juara kelas tahun berjalan bersama bukti pembayaran. Potongan 30% (pelajar) dan 60% (juara kelas) berlaku untuk paket tahunan; perpanjangan memerlukan dokumen terbaru.'],
     ['Bagaimana latihan soal dinilai?', 'Jawab seluruh soal dalam satu paket, lalu kumpulkan. Sistem menampilkan nilai, kunci jawaban, pembahasan berbahasa Indonesia dan prediksi nilai pada skala ujian sebenarnya. Laporan latihan dapat diunduh dan, bagi member, tersimpan di portal.'],
     ['Dari mana suara pelafalannya?', 'Suara dihasilkan mesin suara perangkat Anda (Web Speech) dengan logat Jerman, Inggris atau Jepang; kualitasnya bergantung pada suara yang terpasang di perangkat. Di Chrome, Edge dan Safari modern hasilnya jernih dan dapat diperlambat.'],
     ['Apakah tersedia aplikasi ponsel?', 'LUAJA dapat dipasang sebagai aplikasi dari peramban ponsel (ketuk „Pasang aplikasi“). Pelajaran yang pernah dibuka tetap dapat dibaca saat koneksi terbatas.'],
@@ -370,16 +432,16 @@ const COPY_EN: SiteCopy = {
   ]),
   steps: steps('How to start', [
     ['Take a free lesson', 'The first lesson of every path is open to everyone, no registration.'],
-    ['Choose a language & plan', 'One language or all three, in IDR, USD or JPY; students and class champions get special prices.'],
-    ['Pay & start learning', 'Pay instantly (PayPal, card, QRIS/VA where available) and access opens at once, or transfer by bank and upload proof. All material stays open for a full year.'],
+    ['Choose a level & language', 'Standard or Pro for one language, or Complete for all three; pay monthly or yearly in IDR, USD or JPY. Students and class champions get a discount on yearly plans.'],
+    ['Pay & start learning', 'Pay instantly (PayPal, card, QRIS/VA where available) and access opens at once, or transfer by bank and upload proof. Access runs for 30 days (monthly) or 365 days (yearly).'],
   ]),
   faq: faq([
     ['Is it suitable for complete beginners?', 'Yes. The first level of every language (A1, Beginner, N5) starts with the alphabet, sounds and greetings, with an explanation at every step.'],
     ['What language are the explanations in?', 'Lesson explanations, translations and answer discussions are currently written in Indonesian, the language of our core audience. The interface, portal, pricing and payments are available in English and Japanese; English and Japanese explanations are being prepared.'],
     ['What is available right now?', 'The first module of German A1, English Beginner and Japanese N5 (five ten-step lessons each) and the practice bank: Goethe A1–B1, Cambridge A1–A2, TOEFL ITP, IELTS Academic Reading, JLPT N5–N4 plus reinforcement series. Further modules and levels are published in stages; current counts always show on the path and practice pages.'],
-    ['What does one language plan include?', 'All material of that language available now and published during your subscription — lessons, vocabulary, practice, quizzes and every practice set — for one year. The English plan also includes TOEFL and IELTS practice.'],
-    ['How do I pay?', 'Choose a plan in the portal; the invoice then shows every available method: instant payment (PayPal, card, QRIS/VA where active) opens access immediately; a bank transfer followed by an uploaded proof opens access once verified. Pay in IDR, USD or JPY; every invoice has a downloadable document.'],
-    ['How do I get the student or class-champion price?', 'Pick the matching category when ordering, then upload a current student certificate or this year\'s class-ranking proof together with your payment proof. Special prices are valid for one year; renewals need fresh documents.'],
+    ['How do Standard, Pro and Complete differ?', 'Standard opens every lesson, vocabulary list, practice set with answer keys and the library for one language. Pro adds every full official-format mock exam (Goethe, TOEFL, IELTS, JLPT) with predicted scores. Complete is Pro for German, English and Japanese together. New material published during your plan opens too.'],
+    ['How do I pay?', 'Choose a level and billing period in the portal; the invoice then shows every available method: instant payment (PayPal, card, QRIS/VA where active) opens access immediately; a bank transfer followed by an uploaded proof opens access once verified. Pay in IDR, USD or JPY; every invoice has a downloadable document. Plans do not renew automatically.'],
+    ['How do I get the student or class-champion price?', 'Choose a yearly plan and the matching category when ordering, then upload a current student certificate or this year\'s class-ranking proof together with your payment proof. The 30 % (student) and 60 % (class champion) discounts apply to yearly plans; renewals need fresh documents.'],
     ['How are practice tests graded?', 'Answer every question in a set and submit. You then see your score, the answer key, explanations (in Indonesian) and a predicted score on the real exam scale. Reports can be downloaded and, for members, are saved in the portal.'],
     ['Where does the pronunciation audio come from?', 'Audio is produced by your device\'s speech engine (Web Speech) with a German, English or Japanese accent; quality depends on the voices installed on your device. Modern Chrome, Edge and Safari sound clear and can be slowed down.'],
     ['Is there a mobile app?', 'LUAJA can be installed as an app from your phone\'s browser (tap “Install app”). Lessons you have opened remain readable with a limited connection.'],
@@ -407,16 +469,16 @@ const COPY_JA: SiteCopy = {
   ]),
   steps: steps('始め方', [
     ['無料レッスンを受ける', '各コースの最初のレッスンは登録不要で誰でも受講できます。'],
-    ['言語とプランを選ぶ', '1言語または3言語を、IDR・USD・JPYで。学生と学年上位者には特別料金。'],
-    ['支払って学習開始', '自動決済（PayPal、カード、利用可能な場合はQRIS/VA）ならすぐに利用開始。銀行振込の場合は証明をアップロード。教材は1年間すべて利用できます。'],
+    ['レベルと言語を選ぶ', '1言語ならスタンダードかプロ、3言語ならコンプリート。月額または年額で、IDR・USD・JPYで支払えます。学生と学年上位者は年額プランが割引になります。'],
+    ['支払って学習開始', '自動決済（PayPal、カード、利用可能な場合はQRIS/VA）ならすぐに利用開始。銀行振込の場合は証明をアップロード。利用期間は月額30日、年額365日です。'],
   ]),
   faq: faq([
     ['まったくの初心者でも大丈夫ですか？', 'はい。各言語の最初のレベル（A1、Beginner、N5）はアルファベット、発音、あいさつから始まり、各ステップに解説が付きます。'],
     ['解説は何語ですか？', 'レッスンの解説・訳・答えの説明は、主な受講者に合わせて現在インドネシア語で書かれています。表示、ポータル、料金、支払いは英語と日本語に対応しており、英語・日本語の解説は準備中です。'],
     ['今利用できる教材は？', 'ドイツ語A1・英語Beginner・日本語N5の最初のモジュール（各10ステップのレッスン5回）と模擬問題バンク（Goethe A1〜B1、Cambridge A1〜A2、TOEFL ITP、IELTS Academic Reading、JLPT N5〜N4、強化シリーズ）。以降のモジュールとレベルは順次公開され、最新の数はコースと模擬問題のページに表示されます。'],
-    ['1言語プランには何が含まれますか？', 'その言語の公開済み教材と受講期間中に公開される教材すべて（レッスン、語彙、演習、クイズ、模擬問題）を1年間。英語プランにはTOEFLとIELTSの練習も含まれます。'],
-    ['支払い方法は？', 'ポータルでプランを選ぶと、請求書に利用できる支払い方法が表示されます。自動決済（PayPal、カード、有効な場合はQRIS/VA）ならすぐに利用開始。銀行振込は証明をアップロードし、確認後に利用開始。IDR・USD・JPYで支払え、請求書ごとに書類をダウンロードできます。'],
-    ['学生割引・学年上位者割引を受けるには？', '注文時に該当する区分を選び、最新の在学証明書または今年度のクラス順位の証明を支払い証明と一緒にアップロードしてください。特別料金は1年間有効で、更新時には新しい書類が必要です。'],
+    ['スタンダード・プロ・コンプリートの違いは？', 'スタンダードは1言語のレッスン、語彙、解答付き模擬問題、ライブラリをすべて利用できます。プロはさらに公式形式の本番模試（Goethe、TOEFL、IELTS、JLPT）を予想スコア付きですべて受けられます。コンプリートはドイツ語・英語・日本語の3言語すべてのプロです。期間中に公開される新しい教材も含まれます。'],
+    ['支払い方法は？', 'ポータルでレベルと支払い期間を選ぶと、請求書に利用できる支払い方法が表示されます。自動決済（PayPal、カード、有効な場合はQRIS/VA）ならすぐに利用開始。銀行振込は証明をアップロードし、確認後に利用開始。IDR・USD・JPYで支払え、請求書ごとに書類をダウンロードできます。自動更新はありません。'],
+    ['学生割引・学年上位者割引を受けるには？', '注文時に年額プランと該当する区分を選び、最新の在学証明書または今年度のクラス順位の証明を支払い証明と一緒にアップロードしてください。学生30％・学年上位者60％の割引は年額プランに適用され、更新時には新しい書類が必要です。'],
     ['模擬問題はどう採点されますか？', 'セットの全問に答えて提出すると、得点、解答、解説（インドネシア語）、実際の試験スケールでの予想スコアが表示されます。レポートはダウンロードでき、会員はポータルに保存されます。'],
     ['発音の音声はどこから？', '音声はお使いの端末の音声エンジン（Web Speech）がドイツ語・英語・日本語のアクセントで生成します。品質は端末にインストールされた音声に依存し、最新のChrome・Edge・Safariでは明瞭で、速度も落とせます。'],
     ['スマートフォンアプリはありますか？', 'LUAJAはスマートフォンのブラウザからアプリとしてインストールできます（「アプリをインストール」をタップ）。一度開いたレッスンは通信が不安定でも読めます。'],
