@@ -800,3 +800,7 @@ test('Standar bulanan: 30 hari, simulasi kedua terkunci; Pro membukanya', async 
   r = await req(e, '/simulasi/jlpt-n5/1', { cookie: member });
   assert.equal(r.status, 200, 'simulasi pertama gratis');
 });
+
+test('ads.txt statis (dilayani tanpa Worker) sama persis dengan adsense-stack.json', () => {
+  assert.equal(fs.readFileSync(new URL('../public/ads.txt', import.meta.url), 'utf8'), ADS_TXT);
+});
