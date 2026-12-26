@@ -25,7 +25,8 @@ import { practiceIndexPage, practiceSetPage } from './pages/practice.ts';
 import { infoPage, INFO_SLUGS, pricingPage } from './pages/info.ts';
 import { autoMood, MOODS, scene, type Country, type Mood } from './pages/scene.ts';
 import { figure, type Pose } from './pages/figure.ts';
-import { getLesson, LESSONS, neighbours } from './course/index.ts';
+import { getLesson, LESSONS, MODULES, neighbours } from './course/index.ts';
+import { ctr, locSet } from './lib/content-i18n.ts';
 import type { Lesson } from './course/schema.ts';
 import type { Progress } from './data/progress.ts';
 import { grade, shownAnswer } from './course/schema.ts';
@@ -310,14 +311,14 @@ app.get('/latihan', async (c) => {
 app.get('/latihan/:id', async (c) => {
   const s = getSet(c.req.param('id'));
   if (!s) return c.notFound();
-  const m = COURSE_META[s.course], lang = L(c);
+  const m = COURSE_META[s.course], lang = L(c), ls = locSet(lang, s);
   const site = await getSite(c.get('store'));
   return render(c, {
     path: `/latihan/${s.id}`, site, theme: s.course, active: 'latihan', noAds: true, noindex: !s.free || s.kind === 'drill',
-    title: t(lang, 'practice.set.title', { title: s.title, exam: s.examName, name: m.names[lang], site: site.name }),
-    desc: t(lang, 'practice.set.desc', { q: t(lang, 'common.questions', { n: s.questions.length }), exam: s.examName, desc: s.desc }),
+    title: t(lang, 'practice.set.title', { title: ls.title, exam: ls.examName, name: m.names[lang], site: site.name }),
+    desc: t(lang, 'practice.set.desc', { q: t(lang, 'common.questions', { n: s.questions.length }), exam: ls.examName, desc: ls.desc }),
     body: practiceSetPage({ set: s, unlocked: can(c, s.course), loggedIn: Boolean(c.get('user')), nextId: nextSet(s.id)?.id, lang }),
-    jsonLd: [crumbs(base(c), [[t(lang, 'menu.practice'), '/latihan'], [s.title, `/latihan/${s.id}`]], lang)],
+    jsonLd: [crumbs(base(c), [[t(lang, 'menu.practice'), '/latihan'], [ls.title, `/latihan/${s.id}`]], lang)],
   });
 });
 app.get('/belajar/:code', async (c) => {
@@ -331,10 +332,10 @@ app.get('/belajar/:code', async (c) => {
   const site = await getSite(c.get('store'));
   return render(c, {
     path: `/belajar/${l.code}`, site, theme: l.course, active: m.slug, noAds: !l.free, noindex: !l.free,
-    title: t(lang, 'lesson.title', { title: l.title, native: l.native, course: m.names[lang], level: lv.name, m: l.module, site: site.name }),
-    desc: t(lang, 'lesson.desc', { course: m.names[lang], level: lv.name, goals: l.goals.join('; ') }),
+    title: t(lang, 'lesson.title', { title: ctr(lang, l.title), native: l.native, course: m.names[lang], level: lv.name, m: l.module, site: site.name }),
+    desc: t(lang, 'lesson.desc', { course: m.names[lang], level: lv.name, goals: lang === 'id' ? l.goals.join('; ') : ctr(lang, MODULES.find((x) => x.course === l.course && x.level === l.level && x.n === l.module)?.outcome ?? '') }),
     body: lessonPage({ lesson: l, state, loggedIn: Boolean(u), passed: prog?.lessons[l.code]?.passed, prev, next, lang }),
-    jsonLd: [crumbs(base(c), [[m.names[lang], `/${m.slug}`], [lv.name, `/${m.slug}/${lv.id}`], [l.title, `/belajar/${l.code}`]], lang)],
+    jsonLd: [crumbs(base(c), [[m.names[lang], `/${m.slug}`], [lv.name, `/${m.slug}/${lv.id}`], [ctr(lang, l.title), `/belajar/${l.code}`]], lang)],
   });
 });
 for (const slug of INFO_SLUGS) {

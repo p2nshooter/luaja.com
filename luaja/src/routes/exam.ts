@@ -13,6 +13,7 @@ import { getMock, gradeMock, mocksOf, readyExams } from '../exam/mocks.ts';
 import { invTs } from '../lib/store.ts';
 import { newId } from '../lib/crypto.ts';
 import { limit } from '../lib/ratelimit.ts';
+import { ctr } from '../lib/content-i18n.ts';
 
 export const exam = new Hono<HonoEnv>();
 const L = (c: Ctx): Lang => c.get('lang');
@@ -41,7 +42,7 @@ exam.get('/simulasi/:exam/:n{[0-9]+}', async (c) => {
   if (!m.free && !hasPro(c.get('subs'), e.course, c.get('user'))) return c.redirect(`/simulasi/${e.id}?kunci=${m.n}`, 302);
   const lang = L(c), site = await getSite(c.get('store'));
   const next = m.n < mocksOf(e.id).length ? `/simulasi/${e.id}/${m.n + 1}` : null;
-  return render(c, { path: `/simulasi/${e.id}/${m.n}`, site, theme: e.course, active: 'latihan', noAds: true, noindex: true, title: `${m.title} | ${site.name}`, desc: t(lang, 'sim.lead'), body: runnerPage({ mock: m, exam: e, loggedIn: Boolean(c.get('user')), nextUrl: next, lang }) });
+  return render(c, { path: `/simulasi/${e.id}/${m.n}`, site, theme: e.course, active: 'latihan', noAds: true, noindex: true, title: `${ctr(lang, m.title)} | ${site.name}`, desc: t(lang, 'sim.lead'), body: runnerPage({ mock: m, exam: e, loggedIn: Boolean(c.get('user')), nextUrl: next, lang }) });
 });
 
 exam.post('/api/simulasi/:id/nilai', async (c) => {

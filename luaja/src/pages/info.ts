@@ -9,6 +9,7 @@ import { COURSE_META, COURSES, money, planAmount, PLANS, type Plan, type Pricing
 import { t, type Lang } from '../lib/i18n.ts';
 import { icon, breadcrumbs } from './layout.ts';
 import { CUR_FOR, planName, priceCards } from './public.ts';
+import { ctr } from '../lib/content-i18n.ts';
 
 const TIER_NAME: Record<Tier, Record<Lang, string>> = {
   umum: { id: 'Umum', en: 'Standard', ja: '一般' },
@@ -120,7 +121,7 @@ export function infoPage(site: SiteContent, slug: string, L: Lang = 'id'): { tit
 
 /** Daftar sumber pustaka (dihitung dari katalog impor) — atribusi wajib CC BY / CC BY-SA. */
 function libraryCredits(L: Lang): Raw {
-  return html`<div class="article"><h2>${t(L, 'credit.library')}</h2><p>${t(L, 'credit.libraryText')}</p><ul>${sources().map((s) => html`<li><a href="${s.url}" rel="noopener" target="_blank">${s.source}</a> — <a href="${s.licenceUrl}" rel="noopener license" target="_blank">${s.licence}</a> · ${t(L, 'lib.stat.books')}: ${s.books}</li>`)}</ul>
+  return html`<div class="article"><h2>${t(L, 'credit.library')}</h2><p>${t(L, 'credit.libraryText')}</p><ul>${sources().map((s) => html`<li><a href="${s.url}" rel="noopener" target="_blank">${ctr(L, s.source)}</a> — <a href="${s.licenceUrl}" rel="noopener license" target="_blank">${s.licence}</a> · ${t(L, 'lib.stat.books')}: ${s.books}</li>`)}</ul>
   <h2>${t(L, 'kamus.source')}</h2><p>${t(L, 'kamus.sourceText')}</p><ul>${KAMUS_SOURCES.map(([name, url, lic]) => html`<li><a href="${url}" rel="noopener" target="_blank">${name}</a> — ${lic}</li>`)}</ul></div>`;
 }
 

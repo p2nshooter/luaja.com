@@ -9,6 +9,7 @@ import { breadcrumbs, icon } from './layout.ts';
 import { scene } from './scene.ts';
 import { booksOf, coverStyle, libStats, MT_CHUNK, PREVIEW_PAGES, sources, type BookMeta } from '../library/index.ts';
 import { JUDUL_ID } from '../library/judul-id.gen.ts';
+import { ctr, locBook } from '../lib/content-i18n.ts';
 
 /** Judul bab dalam bahasa antarmuka (judul berbahasa Inggris di sumber diterjemahkan ke Indonesia). */
 const judul = (L: Lang, title: string) => (L === 'id' && JUDUL_ID[title]) || title;
@@ -18,7 +19,8 @@ export const catLabel = (L: Lang, cat: string) => t(L, `lib.cat.${cat}` as Key);
 export const levelLabel = (course: Course, level: string) => COURSE_META[course].levels.find((l) => l.id === level)?.name ?? level.toUpperCase();
 
 /** Sampul buku: dibuat dengan CSS (warna per bahasa & kategori), judul asli, jenjang, ikon kategori. */
-export function cover(b: BookMeta, L: Lang, size: 'sm' | 'lg' = 'sm'): Raw {
+export function cover(book: BookMeta, L: Lang, size: 'sm' | 'lg' = 'sm'): Raw {
+  const b = locBook(L, book);
   return html`<div class="bk-cover bk-${size}" style="${coverStyle(b)}" aria-hidden="true">
     <span class="bk-spine"></span>
     <span class="bk-top"><i class="flag-${b.lang}"></i>${levelLabel(b.lang, b.level)}</span>
@@ -39,7 +41,8 @@ function chips(b: BookMeta, L: Lang): Raw {
   </span>`;
 }
 
-function bookCard(b: BookMeta, L: Lang): Raw {
+function bookCard(book: BookMeta, L: Lang): Raw {
+  const b = locBook(L, book);
   return html`<a class="bk-card lift reveal" href="/pustaka/${b.id}">
     ${cover(b, L)}
     <span class="bk-meta"><span class="pill pill-line">${catLabel(L, b.cat)}</span><b>${b.title}</b><small>${b.sub}</small>${chips(b, L)}</span>
@@ -80,13 +83,13 @@ export function libraryIndexPage(o: { course: Course; level?: string; lang: Lang
     <div class="bk-grid">${list.map((b) => bookCard(b, L))}</div>`;
   }) : html`<div class="card" style="margin-top:20px"><p style="margin:0">${t(L, 'lib.empty')}</p></div>`}
   <div class="card card-tint" style="margin-top:34px"><h2 style="font-size:var(--fs-4);margin-top:0">${t(L, 'lib.licence')}</h2>
-    <ul class="src-list">${sources().filter((s) => all.some((b) => b.source === s.source)).map((s) => html`<li><a href="${s.url}" rel="noopener" target="_blank">${s.source}</a> — <a href="${s.licenceUrl}" rel="noopener license" target="_blank">${s.licence}</a></li>`)}</ul>
+    <ul class="src-list">${sources().filter((s) => all.some((b) => b.source === s.source)).map((s) => html`<li><a href="${s.url}" rel="noopener" target="_blank">${ctr(L, s.source)}</a> — <a href="${s.licenceUrl}" rel="noopener license" target="_blank">${s.licence}</a></li>`)}</ul>
   </div>
 </div></section>`;
 }
 
 export function bookPage(o: { book: BookMeta; open: boolean; lastPage?: number; lang: Lang }): Raw {
-  const L = o.lang, b = o.book, m = COURSE_META[b.lang], name = m.names[L];
+  const L = o.lang, b = locBook(o.lang, o.book), m = COURSE_META[b.lang], name = m.names[L];
   const related = booksOf(b.lang, b.level).filter((x) => x.id !== b.id).slice(0, 8);
   const start = o.lastPage && o.lastPage > 0 ? o.lastPage : 0;
   return html`<link rel="stylesheet" href="/assets/pustaka.css?v=4">
@@ -98,7 +101,7 @@ export function bookPage(o: { book: BookMeta; open: boolean; lastPage?: number; 
       <p class="eyebrow">${catLabel(L, b.cat)} · ${name} ${levelLabel(b.lang, b.level)}</p>
       <h1 style="font-size:var(--fs-6)">${b.title}</h1>
       <p class="lead" style="margin-top:0">${b.sub}</p>
-      <p lang="id">${b.about}</p>
+      <p lang="${L}">${b.about}</p>
       ${chips(b, L)}
       <div class="row" style="margin-top:20px;gap:12px;flex-wrap:wrap">
         <a class="btn btn-gold btn-lg" href="/baca/${b.id}${start ? `?h=${start + 1}` : ''}">${icon('buku')} ${start ? t(L, 'lib.continue', { n: start + 1 }) : t(L, 'lib.read')}</a>
@@ -119,14 +122,14 @@ export function bookPage(o: { book: BookMeta; open: boolean; lastPage?: number; 
       <p class="small" style="margin:0 0 8px">${t(L, 'lib.licenceText', { source: b.source, licence: b.licence })}</p>
       <p class="small" style="margin:0"><a href="${b.sourceUrl}" rel="noopener" target="_blank">${b.author}</a> · <a href="${b.licenceUrl}" rel="noopener license" target="_blank">${b.licence}</a></p>
     </div>
-    ${related.length ? html`<div class="card"><h3 style="margin-top:0">${t(L, 'lib.related')}</h3><ul class="rel-list">${related.map((x) => html`<li><a href="/pustaka/${x.id}">${cover(x, L)}<span><b>${x.title}</b><small>${t(L, 'lib.pages', { n: x.pages })}</small></span></a></li>`)}</ul></div>` : ''}
+    ${related.length ? html`<div class="card"><h3 style="margin-top:0">${t(L, 'lib.related')}</h3><ul class="rel-list">${related.map((x) => html`<li><a href="/pustaka/${x.id}">${cover(x, L)}<span><b>${ctr(L, x.title)}</b><small>${t(L, 'lib.pages', { n: x.pages })}</small></span></a></li>`)}</ul></div>` : ''}
   </aside>
 </div></section>`;
 }
 
 /** Cangkang pembaca: isi halaman dirender skrip dari JSON buku; tanpa iklan, tanpa indeks. */
 export function readerPage(o: { book: BookMeta; open: boolean; start: number; loggedIn: boolean; xp: number; streak: number; lang: Lang }): Raw {
-  const L = o.lang, b = o.book, m = COURSE_META[b.lang];
+  const L = o.lang, b = locBook(o.lang, o.book), m = COURSE_META[b.lang];
   return html`<link rel="stylesheet" href="/assets/pustaka.css?v=4"><section class="reader" data-reader>
   <div class="rd-bar">
     <a class="rd-back" href="/pustaka/${b.id}" aria-label="${t(L, 'lib.toc')}">${icon('panah')}</a>
