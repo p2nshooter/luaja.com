@@ -98,7 +98,7 @@ try {
     await p.check('input[value=de]'); await p.check('input[value=umum]');
     // bawaan formulir: level Pro, masa tahunan, kategori Umum, IDR (DEFAULT_PRICING.plans.pro.year)
     if ((await p.textContent('[data-total]')).replace(/\D/g, '') !== '599000') fail('total paket salah');
-    await p.click('form[data-buy] button[type=submit]');
+    await p.click('form[data-plan] button[type=submit]');
     await p.waitForURL(/\/portal\/tagihan\//);
     if (!(await p.content()).includes('901592737762')) fail('rekening tidak tampil di tagihan');
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
