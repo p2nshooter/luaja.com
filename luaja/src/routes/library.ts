@@ -15,6 +15,7 @@ import { bookPage, libraryIndexPage, levelLabel, readerPage } from '../pages/lib
 import { getBook, MT_LANGS, PREVIEW_PAGES } from '../library/index.ts';
 import type { BookDoc } from '../library/types.ts';
 import { getReading, recordReading, streak } from '../data/reading.ts';
+import { locBook } from '../lib/content-i18n.ts';
 
 export const library = new Hono<HonoEnv>();
 const can = (c: Ctx, course: Course) => hasAccess(c.get('subs'), course, c.get('user'));
@@ -42,18 +43,18 @@ library.get('/pustaka/:id', async (c) => {
   const lang = L(c), u = c.get('user');
   const site = await getSite(c.get('store'));
   const reading = u ? await getReading(c.get('store'), u.id) : undefined;
-  const lv = levelLabel(b.lang, b.level);
+  const lv = levelLabel(b.lang, b.level), lb = locBook(lang, b);
   const book = {
-    '@context': 'https://schema.org', '@type': 'Book', name: b.title, description: b.about, inLanguage: COURSE_META[b.lang].locale.slice(0, 2),
+    '@context': 'https://schema.org', '@type': 'Book', name: lb.title, description: lb.about, inLanguage: COURSE_META[b.lang].locale.slice(0, 2),
     numberOfPages: b.pages, educationalLevel: lv, author: { '@type': 'Organization', name: b.author }, license: b.licenceUrl, isBasedOn: b.sourceUrl,
     publisher: { '@type': 'Organization', name: site.name }, url: `${base(c)}/pustaka/${b.id}`,
   };
   return render(c, {
     path: `/pustaka/${b.id}`, site, theme: b.lang, active: 'pustaka',
-    title: t(lang, 'lib.book.title', { title: b.title, level: `${COURSE_META[b.lang].names[lang]} ${lv}`, site: site.name }),
-    desc: `${b.sub}. ${b.about}`.slice(0, 158),
+    title: t(lang, 'lib.book.title', { title: lb.title, level: `${COURSE_META[b.lang].names[lang]} ${lv}`, site: site.name }),
+    desc: `${lb.sub}. ${lb.about}`.slice(0, 158),
     body: bookPage({ book: b, open: can(c, b.lang), lastPage: reading?.books[b.id]?.page, lang }),
-    jsonLd: [crumbs(base(c), [[t(lang, 'lib.home'), '/pustaka'], [COURSE_META[b.lang].names[lang], `/pustaka?bahasa=${b.lang}`], [b.title, `/pustaka/${b.id}`]], lang), book],
+    jsonLd: [crumbs(base(c), [[t(lang, 'lib.home'), '/pustaka'], [COURSE_META[b.lang].names[lang], `/pustaka?bahasa=${b.lang}`], [lb.title, `/pustaka/${b.id}`]], lang), book],
   });
 });
 
@@ -67,7 +68,7 @@ library.get('/baca/:id', async (c) => {
   const start = Number.isInteger(h) && h >= 1 && h <= b.pages ? h - 1 : (reading?.books[b.id]?.page ?? 0);
   return render(c, {
     path: `/baca/${b.id}`, site, theme: b.lang, active: 'pustaka', noAds: true, noindex: true,
-    title: `${b.title} — ${t(lang, 'lib.reader')} | ${site.name}`, desc: b.about,
+    title: `${locBook(lang, b).title} — ${t(lang, 'lib.reader')} | ${site.name}`, desc: locBook(lang, b).about,
     body: readerPage({ book: b, open: can(c, b.lang), start, loggedIn: Boolean(u), xp: reading?.xp ?? 0, streak: reading ? streak(reading) : 0, lang }),
   });
 });

@@ -22,6 +22,7 @@ import { getProgress, listAttempts } from '../data/progress.ts';
 import { getSet, levelName } from '../practice/index.ts';
 import { getLesson } from '../course/index.ts';
 import { initials, icon } from '../pages/layout.ts';
+import { ctr } from '../lib/content-i18n.ts';
 
 /** Akun pemilik bersama (sama dengan ulyah.com / axto.io / xscan.es): hanya hash sandi di kode. */
 const OWNER_SEED = { email: 'alghoniy2026@gmail.com', passwordHash: 'pbkdf2$100000$VOy29DR3UljFD-WLZEuH4w$Qsk_ukvOGQp2F8DVY4SqFqidY7f9aNa4a9_ubpqu22c' };
@@ -180,7 +181,7 @@ account.get('/portal', async (c) => {
   <h2 style="font-size:var(--fs-4);margin-top:28px">${t(L, 'portal.subs')}</h2>
   <div class="grid g3">${COURSES.map((k) => { const s = subs[k]; const on = hasAccess(subs, k, u); return html`<div class="card"><h3 style="margin:0 0 6px">${COURSE_META[k].names[L]}</h3>${on ? html`<span class="pill pill-ok">${t(L, 'portal.active')}${s ? ` · ${planName(L, s.plan)} · ${t(L, 'portal.until', { d: fmtDate(L, s.until) })}` : ''}</span><p style="margin:12px 0 0"><a href="/${COURSE_META[k].slug}">${t(L, 'portal.openPath')}</a></p>` : html`<span class="pill pill-line">${t(L, 'portal.inactive')}</span><p style="margin:12px 0 0"><a href="/portal/paket">${t(L, 'portal.choosePlan')}</a></p>`}</div>`; })}</div>
   <h2 style="font-size:var(--fs-4);margin-top:28px">${t(L, 'portal.recent')}</h2>
-  ${atts.length ? html`<div class="table-wrap"><table class="table"><tr><th>${t(L, 'portal.th.set')}</th><th>${t(L, 'portal.th.score')}</th><th>${t(L, 'portal.th.predict')}</th><th>${t(L, 'portal.th.date')}</th></tr>${atts.map((a) => { const s = getSet(a.set); return html`<tr><td><a href="/latihan/${a.set}">${s?.title ?? a.set}</a></td><td>${a.pct}%</td><td>${a.score}</td><td>${fmtDate(L, a.at, true)}</td></tr>`; })}</table></div>` : html`<p class="muted">${raw(t(L, 'portal.noAttempts', { link: `<a href="/latihan">${t(L, 'portal.startPractice')}</a>` }))}</p>`}`);
+  ${atts.length ? html`<div class="table-wrap"><table class="table"><tr><th>${t(L, 'portal.th.set')}</th><th>${t(L, 'portal.th.score')}</th><th>${t(L, 'portal.th.predict')}</th><th>${t(L, 'portal.th.date')}</th></tr>${atts.map((a) => { const s = getSet(a.set); return html`<tr><td><a href="/latihan/${a.set}">${s ? ctr(L, s.title) : a.set}</a></td><td>${a.pct}%</td><td>${a.score}</td><td>${fmtDate(L, a.at, true)}</td></tr>`; })}</table></div>` : html`<p class="muted">${raw(t(L, 'portal.noAttempts', { link: `<a href="/latihan">${t(L, 'portal.startPractice')}</a>` }))}</p>`}`);
 });
 
 account.get('/portal/paket', async (c) => {
@@ -382,7 +383,7 @@ account.get('/portal/latihan', async (c) => {
   return portal(c, '/portal/latihan', t(L, 'portal.history'), html`
   <div class="page-title"><h1>${t(L, 'portal.history')}</h1><a class="btn btn-gold btn-sm" href="/latihan">${t(L, 'portal.newPractice')}</a></div>
   ${groups.size ? html`<div class="kpi" style="margin-bottom:20px">${[...groups.values()].map((g) => { const avg = Math.round(g.pcts.reduce((a, b) => a + b, 0) / g.pcts.length); return html`<div class="card"><b>${avg}%</b><span>${t(L, 'portal.avg', { label: g.label, n: g.pcts.length })}</span><div class="progress" style="margin-top:8px"><i style="--p:${avg}%"></i></div></div>`; })}</div>` : ''}
-  ${atts.length ? html`<div class="table-wrap"><table class="table"><tr><th>${t(L, 'portal.th.set')}</th><th>${t(L, 'portal.th.level')}</th><th>${t(L, 'portal.th.score')}</th><th>${t(L, 'portal.th.predict')}</th><th>${t(L, 'portal.th.date')}</th></tr>${atts.map((a) => { const s = getSet(a.set); return html`<tr><td><a href="/latihan/${a.set}">${s?.title ?? a.set}</a></td><td>${s ? `${COURSE_META[s.course].names[L]} ${levelName(s.course, s.level)}` : ''}</td><td><span class="pill ${a.pct >= 75 ? 'pill-ok' : a.pct >= 55 ? 'pill-warn' : 'pill-bad'}">${a.pct}%</span></td><td>${a.score}</td><td>${fmtDate(L, a.at, true)}</td></tr>`; })}</table></div>` : html`<div class="card"><p style="margin:0">${raw(t(L, 'portal.noHistory', { link: `<a href="/latihan">${t(L, 'portal.firstSet')}</a>` }))}</p></div>`}`);
+  ${atts.length ? html`<div class="table-wrap"><table class="table"><tr><th>${t(L, 'portal.th.set')}</th><th>${t(L, 'portal.th.level')}</th><th>${t(L, 'portal.th.score')}</th><th>${t(L, 'portal.th.predict')}</th><th>${t(L, 'portal.th.date')}</th></tr>${atts.map((a) => { const s = getSet(a.set); return html`<tr><td><a href="/latihan/${a.set}">${s ? ctr(L, s.title) : a.set}</a></td><td>${s ? `${COURSE_META[s.course].names[L]} ${levelName(s.course, s.level)}` : ''}</td><td><span class="pill ${a.pct >= 75 ? 'pill-ok' : a.pct >= 55 ? 'pill-warn' : 'pill-bad'}">${a.pct}%</span></td><td>${a.score}</td><td>${fmtDate(L, a.at, true)}</td></tr>`; })}</table></div>` : html`<div class="card"><p style="margin:0">${raw(t(L, 'portal.noHistory', { link: `<a href="/latihan">${t(L, 'portal.firstSet')}</a>` }))}</p></div>`}`);
 });
 
 account.get('/portal/akun', async (c) => {

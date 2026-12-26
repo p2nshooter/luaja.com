@@ -6,6 +6,7 @@ import { breadcrumbs, icon } from './layout.ts';
 import { examMinutes, examTotalItems, type ExamSpec } from '../exam/specs.ts';
 import { mocksOf, publicMock, readyExams } from '../exam/mocks.ts';
 import type { Mock } from '../exam/types.ts';
+import { locExam, locMock } from '../lib/content-i18n.ts';
 
 const CSS = html`<link rel="stylesheet" href="/assets/simulasi.css?v=2">`;
 
@@ -31,7 +32,7 @@ export function simIndexPage(o: { lang: Lang }): Raw {
 }
 
 export function examPage(o: { exam: ExamSpec; unlocked: boolean; lang: Lang }): Raw {
-  const L = o.lang, e = o.exam, name = COURSE_META[e.course].names[L];
+  const L = o.lang, e = locExam(o.lang, o.exam), name = COURSE_META[e.course].names[L];
   const mocks = mocksOf(e.id);
   return html`${CSS}<section class="section"><div class="wrap">
   ${breadcrumbs([[t(L, 'sim.eyebrow'), '/simulasi'], [e.name, `/simulasi/${e.id}`]], L)}
@@ -43,7 +44,7 @@ export function examPage(o: { exam: ExamSpec; unlocked: boolean; lang: Lang }): 
       <h2 style="font-size:var(--fs-4);margin-top:0">${t(L, 'sim.format')}</h2>
       <div class="table-wrap"><table class="table sim-format">
         <tr><th>${t(L, 'sim.section')}</th><th>${t(L, 'sim.part')}</th><th>${t(L, 'sim.itemsH')}</th></tr>
-        ${e.sections.map((s) => s.parts.map((p, i) => html`<tr>${i === 0 ? html`<td rowspan="${s.parts.length}"><b lang="${e.course}">${s.name}</b><br><span class="small muted">${t(L, 'common.minutes', { n: s.minutes })}</span></td>` : ''}<td><span lang="${e.course}">${p.name}</span><br><span class="small muted" lang="id">${p.about}</span></td><td class="num">${p.items}${p.points ? html`<br><span class="small">${t(L, 'sim.pointsN', { n: p.points })}</span>` : ''}</td></tr>`))}
+        ${e.sections.map((s) => s.parts.map((p, i) => html`<tr>${i === 0 ? html`<td rowspan="${s.parts.length}"><b lang="${e.course}">${s.name}</b><br><span class="small muted">${t(L, 'common.minutes', { n: s.minutes })}</span></td>` : ''}<td><span lang="${e.course}">${p.name}</span><br><span class="small muted" lang="${L}">${p.about}</span></td><td class="num">${p.items}${p.points ? html`<br><span class="small">${t(L, 'sim.pointsN', { n: p.points })}</span>` : ''}</td></tr>`))}
         <tr class="sum"><td colspan="2"><b>${t(L, 'sim.totalRow')}</b></td><td class="num"><b>${examTotalItems(e)}</b><br><span class="small">${t(L, 'common.minutes', { n: examMinutes(e) })}</span></td></tr>
       </table></div>
       <p class="small muted" style="margin:10px 0 0">${t(L, 'sim.source')}: <a href="${e.source}" rel="noopener" target="_blank">${new URL(e.source).host}</a></p>
@@ -52,7 +53,7 @@ export function examPage(o: { exam: ExamSpec; unlocked: boolean; lang: Lang }): 
       <div class="card card-tint"><h2 style="font-size:var(--fs-4);margin-top:0">${t(L, 'sim.scoring')}</h2>
         <ul class="sim-groups">${e.groups.map((g) => html`<li><span lang="${e.course}">${g.name}</span><b>0–${g.max}</b>${g.min !== undefined ? html`<small>${t(L, 'sim.min', { n: g.min })}</small>` : ''}</li>`)}
           <li class="sum"><span>${t(L, 'sim.totalRow')}</span><b>0–${e.total.max}</b><small>${t(L, 'sim.passmark', { pass: e.total.pass, max: e.total.max })}</small></li></ul>
-        <ul class="small sim-policy" lang="id">${e.policy.map((p) => html`<li>${p}</li>`)}</ul>
+        <ul class="small sim-policy" lang="${L}">${e.policy.map((p) => html`<li>${p}</li>`)}</ul>
       </div>
       <div class="card"><h3 style="margin-top:0">${t(L, 'sim.rulesTitle')}</h3><ol class="small">${(['sim.rule1', 'sim.rule2', 'sim.rule3', 'sim.rule4'] as const).map((k) => html`<li>${t(L, k)}</li>`)}</ol></div>
     </div>
@@ -64,17 +65,17 @@ export function examPage(o: { exam: ExamSpec; unlocked: boolean; lang: Lang }): 
 }
 
 export function runnerPage(o: { mock: Mock; exam: ExamSpec; loggedIn: boolean; nextUrl: string | null; lang: Lang }): Raw {
-  const L = o.lang, e = o.exam;
+  const L = o.lang, e = locExam(o.lang, o.exam), mock = locMock(o.lang, o.mock);
   const locale = COURSE_META[e.course].locale;
   return html`${CSS}<section class="sim" data-sim>
   <div class="sim-bar">
-    <div><b>${o.mock.title}</b><span data-sim-sec>—</span></div>
+    <div><b>${mock.title}</b><span data-sim-sec>—</span></div>
     <div class="sim-timer" data-sim-timer aria-live="polite">--:--</div>
     <div class="sim-prog"><i data-sim-prog style="--p:0%"></i></div>
   </div>
   <div class="wrap-narrow sim-stage">
     <div class="sim-intro card" data-sim-intro>
-      <h1 style="font-size:var(--fs-5);margin-top:0">${o.mock.title}</h1>
+      <h1 style="font-size:var(--fs-5);margin-top:0">${mock.title}</h1>
       <p>${t(L, 'sim.total', { n: examTotalItems(e), m: examMinutes(e) })}</p>
       <ol class="small">${(['sim.rule1', 'sim.rule2', 'sim.rule3', 'sim.rule4'] as const).map((k) => html`<li>${t(L, k)}</li>`)}</ol>
       ${o.loggedIn ? '' : html`<p class="notice small">${raw(t(L, 'practice.guest', { login: `<a href="/masuk?lanjut=/simulasi/${e.id}/${o.mock.n}">${t(L, 'practice.guest.login')}</a>` }))}</p>`}
@@ -83,7 +84,7 @@ export function runnerPage(o: { mock: Mock; exam: ExamSpec; loggedIn: boolean; n
     <div data-sim-body hidden></div>
     <div data-sim-result hidden></div>
   </div>
-  ${jsonScript('mock', publicMock(o.mock))}
+  ${jsonScript('mock', publicMock(mock))}
   ${jsonScript('simcfg', { locale, exam: e.id, next: o.nextUrl, loggedIn: o.loggedIn, groups: e.groups.map((g) => ({ id: g.id, name: g.name, max: g.max, min: g.min ?? null })), pass: e.total.pass, max: e.total.max })}
 </section>
 <script src="/assets/simulasi.js?v=2" defer></script>`;

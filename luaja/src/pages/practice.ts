@@ -7,16 +7,18 @@ import { publicSet, type PSet } from '../practice/types.ts';
 import { practiceLevels, setsOf, levelName, totalQuestions, SETS } from '../practice/index.ts';
 import { scene } from './scene.ts';
 import { examLinks } from './exam.ts';
+import { locSet } from '../lib/content-i18n.ts';
 
 const flag = (c: Course) => html`<span class="pill pill-flag"><i class="flag-${c}"></i>${COURSE_META[c].native}</span>`;
 
-function setCard(s: PSet, unlocked: boolean, L: Lang, done?: { pct: number }): Raw {
+function setCard(set: PSet, unlocked: boolean, L: Lang, done?: { pct: number }): Raw {
+  const s = locSet(L, set);
   const open = s.free || unlocked;
   return html`<a class="card lift pset ${s.kind}" href="/latihan/${s.id}">
     <div class="row between"><span class="pill ${s.kind === 'simulasi' ? 'pill-info' : 'pill-line'}">${s.kind === 'simulasi' ? t(L, 'practice.mock') : t(L, 'practice.drill')}</span>${open ? (s.free ? html`<span class="pill pill-gold">${t(L, 'common.free')}</span>` : html`<span class="pill pill-ok">${t(L, 'common.open')}</span>`) : html`<span class="pill pill-line">${icon('gembok')} ${t(L, 'common.member')}</span>`}</div>
     <h3>${s.title}</h3>
     <p class="muted small" style="margin:0">${s.examName}</p>
-    <p class="small" style="margin:0;color:var(--ink-2)" lang="id">${s.desc}</p>
+    <p class="small" style="margin:0;color:var(--ink-2)" lang="${L}">${s.desc}</p>
     <div class="row between small muted" style="margin-top:auto"><span>${t(L, 'common.questions', { n: s.questions.length })} · ${t(L, 'common.minutes', { n: s.minutes })}</span>${done ? html`<span class="pill ${done.pct >= 0.75 ? 'pill-ok' : 'pill-warn'}">${t(L, 'practice.best', { p: Math.round(done.pct * 100) })}</span>` : ''}</div>
   </a>`;
 }
@@ -50,14 +52,14 @@ export function practiceIndexPage(o: { course: Course; unlocked: boolean; best: 
 }
 
 export function practiceSetPage(o: { set: PSet; unlocked: boolean; loggedIn: boolean; nextId?: string; lang: Lang }): Raw {
-  const L = o.lang, s = o.set, m = COURSE_META[s.course], name = m.names[L];
+  const L = o.lang, s = locSet(o.lang, o.set), m = COURSE_META[s.course], name = m.names[L];
   const open = s.free || o.unlocked;
   const crumbs = breadcrumbs([[t(L, 'menu.practice'), '/latihan'], [name, `/latihan?bahasa=${s.course}`], [s.title, `/latihan/${s.id}`]], L);
   const q = t(L, 'common.questions', { n: s.questions.length });
   if (!open) {
     const pub = publicSet(s);
     return html`<section class="section"><div class="wrap-narrow">${crumbs}
-      <p class="eyebrow">${s.examName}</p><h1 style="font-size:var(--fs-5)">${s.title}</h1><p class="lead" lang="id">${s.desc}</p>
+      <p class="eyebrow">${s.examName}</p><h1 style="font-size:var(--fs-5)">${s.title}</h1><p class="lead" lang="${L}">${s.desc}</p>
       <div class="card card-tint" style="margin:20px 0"><div class="row" style="gap:16px;align-items:flex-start"><span class="icon-tile">${icon('gembok')}</span><div><h3 style="margin:0 0 6px">${t(L, 'practice.memberSet', { name })}</h3><p style="margin:0">${t(L, 'practice.memberText', { q, name })}</p><div class="row" style="margin-top:14px"><a class="btn btn-gold" href="/harga">${t(L, 'lesson.viewPlans')}</a>${o.loggedIn ? '' : html`<a class="btn btn-ghost" href="/masuk?lanjut=/latihan/${s.id}">${t(L, 'practice.memberLogin')}</a>`}</div></div></div></div>
       <h2 style="font-size:var(--fs-4)">${t(L, 'practice.sample')}</h2>
       <div class="ex-list">${pub.questions.slice(0, 2).map((x) => html`<div class="exercise"><div class="q"><small>${x.section}</small>${x.stem}</div><div class="opts">${x.options.map((op, i) => html`<div class="opt"><span class="k">${String.fromCharCode(65 + i)}</span>${op}</div>`)}</div></div>`)}</div>
@@ -66,7 +68,7 @@ export function practiceSetPage(o: { set: PSet; unlocked: boolean; loggedIn: boo
   return html`<section class="section-tight practice" data-practice="${s.id}" data-lang="${m.locale}">
   <div class="wrap">${crumbs}
     <div class="practice-head">
-      <div><p class="eyebrow">${s.examName}</p><h1>${s.title}</h1><p class="muted" style="margin:0">${q} · ${t(L, 'common.minutes', { n: s.minutes })} · <span lang="id">${s.desc}</span></p></div>
+      <div><p class="eyebrow">${s.examName}</p><h1>${s.title}</h1><p class="muted" style="margin:0">${q} · ${t(L, 'common.minutes', { n: s.minutes })} · <span lang="${L}">${s.desc}</span></p></div>
       <div class="practice-meter"><div class="ring" style="--p:0" data-ring><span data-count>0/${s.questions.length}</span></div><div class="small muted">${t(L, 'practice.answered')}</div><div class="timer" data-timer data-minutes="${s.minutes}">${s.minutes}:00</div></div>
     </div>
     ${L === 'id' ? '' : html`<p class="notice" style="margin-bottom:16px">${t(L, 'content.idNotice')}</p>`}

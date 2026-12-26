@@ -10,6 +10,7 @@ import { fmtNum, t, tri, type Lang } from '../lib/i18n.ts';
 import { icon, breadcrumbs } from './layout.ts';
 import { clientLesson, type Lesson } from '../course/schema.ts';
 import { getLesson, modulesOf, OUTLINE } from '../course/index.ts';
+import { ctr, locModule } from '../lib/content-i18n.ts';
 import { setsOf } from '../practice/index.ts';
 import { booksOf } from '../library/index.ts';
 import { cover, catLabel } from './library.ts';
@@ -25,7 +26,7 @@ export type LessonState = 'free' | 'open' | 'passed' | 'seq' | 'member';
 export function levelPage(o: { course: Course; level: string; unlocked: boolean; progress?: Progress; lang: Lang; state: (code: string) => LessonState }): Raw {
   const L = o.lang, m = COURSE_META[o.course], name = m.names[L];
   const lv = m.levels.find((l) => l.id === o.level)!;
-  const mods = modulesOf(o.course, o.level);
+  const mods = modulesOf(o.course, o.level).map((x) => locModule(o.lang, x));
   const outline = OUTLINE[`${o.course}-${o.level}`] ?? [];
   const sets = setsOf(o.course, o.level);
   const pill = (s: LessonState) => s === 'free' ? html`<span class="pill pill-gold">${t(L, 'common.free')}</span>`
@@ -45,9 +46,9 @@ export function levelPage(o: { course: Course; level: string; unlocked: boolean;
   ${mods.length ? mods.map((mod) => html`<div class="module card reveal">
     <div class="row between"><div><p class="eyebrow" style="margin:0">${t(L, 'common.module')} ${mod.n}</p><h2 style="font-size:var(--fs-4);margin:4px 0">${mod.title} <span class="muted italic serif" style="font-weight:400">· ${mod.native}</span></h2></div><span class="pill pill-info">${t(L, 'common.lessons', { n: mod.lessons.length })}</span></div>
     <p class="muted" style="margin:0 0 6px"><b>${t(L, 'level.focus')}</b> ${mod.focus}</p><p class="muted" style="margin:0 0 14px"><b>${t(L, 'level.outcome')}</b> ${mod.outcome}</p>
-    <ol class="lesson-list">${mod.lessons.map((code) => { const l = getLesson(code)!; const st = o.state(code); return html`<li><a href="/belajar/${code}" class="${st === 'passed' ? 'done' : ''}"><span class="num">${l.index}</span><span class="t"><b>${l.title}</b><small>${l.native} · ${t(L, 'common.minutes', { n: l.minutes })}</small></span>${pill(st)}</a></li>`; })}</ol>
+    <ol class="lesson-list">${mod.lessons.map((code) => { const l = getLesson(code)!; const st = o.state(code); return html`<li><a href="/belajar/${code}" class="${st === 'passed' ? 'done' : ''}"><span class="num">${l.index}</span><span class="t"><b>${ctr(L, l.title)}</b><small>${l.native} · ${t(L, 'common.minutes', { n: l.minutes })}</small></span>${pill(st)}</a></li>`; })}</ol>
   </div>`) : html`<div class="notice">${t(L, 'level.empty', { level: lv.name })}</div>`}
-  ${outline.length > mods.length ? html`<div class="card reveal" style="margin-top:18px"><h3 style="margin-top:0">${t(L, 'level.map', { level: lv.name })}</h3><ol class="outline">${outline.map((x) => html`<li class="${mods.some((mm) => mm.n === x.n) ? 'live' : ''}"><b>${t(L, 'common.module')} ${x.n}</b> ${x.title} <span class="muted">· ${x.native}</span>${mods.some((mm) => mm.n === x.n) ? html` <span class="pill pill-ok">${t(L, 'level.available')}</span>` : html` <span class="pill pill-line">${t(L, 'level.coming')}</span>`}</li>`)}</ol></div>` : ''}
+  ${outline.length > mods.length ? html`<div class="card reveal" style="margin-top:18px"><h3 style="margin-top:0">${t(L, 'level.map', { level: lv.name })}</h3><ol class="outline">${outline.map((x) => html`<li class="${mods.some((mm) => mm.n === x.n) ? 'live' : ''}"><b>${t(L, 'common.module')} ${x.n}</b> ${ctr(L, x.title)} <span class="muted">· ${x.native}</span>${mods.some((mm) => mm.n === x.n) ? html` <span class="pill pill-ok">${t(L, 'level.available')}</span>` : html` <span class="pill pill-line">${t(L, 'level.coming')}</span>`}</li>`)}</ol></div>` : ''}
   ${examLinks(o.course, o.level, L)}
   ${levelHub(o.course, o.level, lv.name, L)}
   ${sets.length ? html`<div class="cta-band reveal" style="margin-top:28px"><div><h2>${t(L, 'level.practice.title', { level: lv.name })}</h2><p>${t(L, 'level.practice.text', { packs: t(L, 'common.packs', { n: sets.length }), questions: t(L, 'common.questions', { n: sets.reduce((n, s) => n + s.questions.length, 0) }) })}</p><div class="row" style="margin-top:16px"><a class="btn btn-gold" href="/latihan?bahasa=${o.course}#${o.level}">${t(L, 'level.practice.btn')}</a></div></div></div>` : ''}
@@ -61,10 +62,10 @@ function lineHtml(ln: Lesson['scene']['lines'][number], i: number, locale: strin
 
 export function lessonPage(o: { lesson: Lesson; state: LessonState; loggedIn: boolean; passed?: boolean; prev?: Lesson; next?: Lesson; lang: Lang }): Raw {
   const L = o.lang, l = o.lesson, m = COURSE_META[l.course], lv = m.levels.find((x) => x.id === l.level)!, name = m.names[L];
-  const crumbs = breadcrumbs([[name, `/${m.slug}`], [lv.name, `/${m.slug}/${lv.id}`], [`${l.module}.${l.index} ${l.title}`, `/belajar/${l.code}`]], L);
+  const crumbs = breadcrumbs([[name, `/${m.slug}`], [lv.name, `/${m.slug}/${lv.id}`], [`${l.module}.${l.index} ${ctr(L, l.title)}`, `/belajar/${l.code}`]], L);
   const head = html`<div class="lesson-head"><div class="scene-mini">${raw(scene(l.course, autoMood(l.course), { id: 'ls', seed: l.index + 3 }))}</div>
     <div class="meta"><span class="pill">${name} ${lv.name}</span><span class="pill">${t(L, 'lesson.meta', { m: l.module, i: l.index })}</span><span class="pill">${t(L, 'common.minutes', { n: l.minutes })}</span>${l.free ? html`<span class="pill">${t(L, 'common.free')}</span>` : ''}</div>
-    <h1>${l.title}</h1><div class="native" lang="${m.locale.slice(0, 2)}">${l.native}</div></div>`;
+    <h1>${ctr(L, l.title)}</h1><div class="native" lang="${m.locale.slice(0, 2)}">${l.native}</div></div>`;
   if (o.state === 'member') {
     return html`<section class="section-tight"><div class="wrap-narrow">${crumbs}${head}
       <div class="panel"><h2><span class="n">${icon('gembok')}</span>${t(L, 'lesson.memberOnly')}</h2><p>${t(L, 'lesson.memberText', { name })}</p>
@@ -76,7 +77,7 @@ export function lessonPage(o: { lesson: Lesson; state: LessonState; loggedIn: bo
     return html`<section class="section-tight"><div class="wrap-narrow">${crumbs}${head}
       <div class="panel"><h2><span class="n">${icon('gembok')}</span>${t(L, 'lesson.seqTitle')}</h2><p>${t(L, 'lesson.seqText')}</p>
       <h3 style="font-size:var(--fs-3)">${t(L, 'lesson.goals')}</h3><ul class="goals">${l.goals.map((g) => html`<li>${g}</li>`)}</ul>
-      ${o.prev ? html`<div class="row" style="margin-top:18px"><a class="btn btn-gold" href="/belajar/${o.prev.code}">${t(L, 'lesson.seqBtn')}: ${o.prev.title}</a></div>` : ''}</div>
+      ${o.prev ? html`<div class="row" style="margin-top:18px"><a class="btn btn-gold" href="/belajar/${o.prev.code}">${t(L, 'lesson.seqBtn')}: ${ctr(L, o.prev.title)}</a></div>` : ''}</div>
     </div></section>`;
   }
   const loc = m.locale, l2 = loc.slice(0, 2);
@@ -113,7 +114,7 @@ export function lessonPage(o: { lesson: Lesson; state: LessonState; loggedIn: bo
       <div data-quizresult hidden></div></article>
 
     <article class="panel" id="langkah-10"><h2><span class="n">10</span>${t(L, STEP_KEYS[9])}</h2><ol class="recap">${l.recap.map((r) => html`<li>${r}</li>`)}</ol>
-      <div class="lesson-nav">${o.prev ? html`<a class="btn btn-ghost" href="/belajar/${o.prev.code}">← ${o.prev.title}</a>` : html`<span></span>`}${o.next ? html`<a class="btn btn-gold" href="/belajar/${o.next.code}" data-next>${o.next.title} →</a>` : html`<a class="btn btn-gold" href="/latihan?bahasa=${l.course}">${t(L, 'lesson.nextPractice')}</a>`}</div></article>
+      <div class="lesson-nav">${o.prev ? html`<a class="btn btn-ghost" href="/belajar/${o.prev.code}">← ${ctr(L, o.prev.title)}</a>` : html`<span></span>`}${o.next ? html`<a class="btn btn-gold" href="/belajar/${o.next.code}" data-next>${ctr(L, o.next.title)} →</a>` : html`<a class="btn btn-gold" href="/latihan?bahasa=${l.course}">${t(L, 'lesson.nextPractice')}</a>`}</div></article>
   </div>
   <aside class="lesson-aside"><nav class="stepper card" aria-label="${t(L, 'lesson.stepsLabel')}">${STEP_KEYS.map((k, i) => html`<a href="#langkah-${i + 1}" data-step="${i + 1}">${t(L, k)}</a>`)}</nav>
     <div class="card small"><b>${t(L, 'lesson.tips')}</b><p style="margin:6px 0 0" class="muted">${t(L, 'lesson.tipsText')}</p></div></aside>
@@ -131,7 +132,7 @@ function levelHub(course: Course, level: string, levelName: string, L: Lang): Ra
   const media = books.filter((b) => b.cat === 'video' || b.media > 0);
   const reading = books.filter((b) => !media.includes(b));
   const pages = books.reduce((n, b) => n + b.pages, 0);
-  const card = (b: (typeof books)[number]) => html`<a class="bk-card lift" href="/pustaka/${b.id}">${cover(b, L)}<span class="bk-meta"><span class="pill pill-line">${catLabel(L, b.cat)}</span><b>${b.title}</b><small>${t(L, 'lib.pages', { n: fmtNum(L, b.pages) })}</small></span></a>`;
+  const card = (b: (typeof books)[number]) => html`<a class="bk-card lift" href="/pustaka/${b.id}">${cover(b, L)}<span class="bk-meta"><span class="pill pill-line">${catLabel(L, b.cat)}</span><b>${ctr(L, b.title)}</b><small>${t(L, 'lib.pages', { n: fmtNum(L, b.pages) })}</small></span></a>`;
   return html`<link rel="stylesheet" href="/assets/pustaka.css?v=2">
   <div class="level-hub reveal" id="pustaka">
     <div class="shelf-head"><h2>📚 ${t(L, 'level.hub.books', { level: levelName })}</h2><span class="muted small">${books.length} ${t(L, 'lib.stat.books')} · ${t(L, 'lib.pages', { n: fmtNum(L, pages) })}</span></div>
